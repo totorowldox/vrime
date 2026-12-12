@@ -1,98 +1,118 @@
 # vrime
 
-A SteamVR overlay keyboard that types Chinese with your own [Rime](https://rime.im) configuration
-and sends the result to the VRChat chatbox over OSC.
+Type Chinese in VRChat with your own [Rime](https://rime.im) setup. vrime puts a keyboard
+in SteamVR, shows candidates as you type, and sends your message to the VRChat chatbox over OSC.
 
-It loads librime from an installed Weasel (小狼毫), so every schema, dictionary, Lua script and
-custom phrase you use on the desktop works the same way in VR.
+vrime uses the Rime engine installed with [Weasel (小狼毫)](https://github.com/rime/weasel).
+You can also use the desktop window with a mouse and physical keyboard, without a headset.
 
 ## Requirements
 
-- Windows 10/11, x64, a Direct3D 11 capable GPU
-- [Weasel](https://github.com/rime/weasel) installed, with a working Rime configuration
-  (vrime reuses Weasel's `rime.dll`, which bundles the lua/octagram/predict plugins)
-- SteamVR
-- VRChat with OSC enabled, to send messages
-- .NET 10 Desktop Runtime (x64), or the .NET 10 SDK to build
+- **Desktop:** Windows 10 or 11 (x64), a working Weasel configuration, and the
+  [.NET 10 Desktop Runtime or SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (x64).
+- **VR overlay:** SteamVR and a Direct3D 11-capable GPU.
+- **Chatbox:** VRChat with OSC enabled under **Action Menu → Options → OSC → Enabled**.
 
-## Usage
+## Build and run
 
-1. Start SteamVR first. vrime only attaches to an already running SteamVR; otherwise it stays
-   in desktop mode until restarted.
-2. Run `vrime.exe`. It registers with SteamVR on the first connected launch (see
-   [Starting with SteamVR](#starting-with-steamvr)).
-3. Open or close the keyboard by double-pressing the left controller's B (Index), Y (Touch)
-   or menu button (Vive), or with "Show overlay" in the desktop window.
-4. Point with either controller and pull the trigger to press keys or pick candidates.
-5. Press 发送 (or Enter with no composition) to post the message to the VRChat chatbox.
+With the .NET 10 SDK installed, run these commands in PowerShell from the repository root:
 
-Enable OSC in VRChat (Action Menu → Options → OSC → Enabled). Messages go to `127.0.0.1:9000`.
+```powershell
+dotnet build -c Release
+.\bin\Release\net10.0-windows\vrime.exe
+```
+
+For VR, **start SteamVR before launching vrime**. Otherwise vrime stays in desktop mode
+until you restart it. Keep the entire build output together, including `openvr_api.dll`
+and the `SteamVR` folder. The app uses WPF and does not require Unity.
+
+## Send your first message
+
+1. Wait for your Rime schema name to appear below the keyboard.
+2. Select **Show overlay** in the desktop toolbar, or double-press the left controller's
+   **B** (Index), **Y** (Touch), or **Menu** (Vive) button. The same shortcut hides it.
+3. Point with either controller and pull the trigger. The blue text above the candidates
+   is still being composed. Select a candidate to add it to the message at the top.
+4. Press **发送** to send the message. **Enter** also sends when Rime has no active composition.
+
+For a desktop test, skip step 2 and click the keys or type in the focused window.
+The physical keyboard also goes through Rime, including any configured Shift-tap shortcut.
+
+### Keyboard controls
 
 | Key | Action |
 | --- | --- |
 | ⇧ | Shift the next character or Tab; tap again to cancel |
 | Caps | Toggle uppercase letters on the overlay keyboard; Shift reverses case |
 | Tab | Send Tab to Rime (Shift + Tab for reverse navigation where supported) |
-| 中 / 英 | Toggle Rime's ascii mode |
+| 中 / 英 | Switch between Chinese and ASCII input |
 | ◀ ▶ | Previous / next candidate page |
 | 清空 | Clear the composition and the message |
 | 发送 | Send the message (VRChat limits it to 144 characters) |
 | 隐藏 | Hide the keyboard |
 
-Bindings can be changed in SteamVR's controller binding settings. Defaults live in
-`SteamVR/`.
+Change controller bindings in SteamVR. The [default bindings](SteamVR/actions.json) cover
+Valve Index, Oculus Touch, and Vive controllers. Trigger presses also reach the VR app underneath.
 
-### Desktop mode
+## Settings
 
-The desktop window mirrors the keyboard. Click it with the mouse or type on the physical
-keyboard, which goes through Rime too (tap Shift to toggle ascii mode, as in Weasel). This
-works without a headset, which is handy for testing Rime and OSC.
+Open **Settings** in the desktop toolbar. **Apply** saves your changes. **Restore defaults**
+lets you review the defaults before applying them. **Cancel** discards unapplied edits.
+
+| Section | Defaults | What changes |
+| --- | --- | --- |
+| VRChat OSC | `127.0.0.1:9000`, sound on, 1.5 s between sends | Destination, notification sound, and send interval |
+| Keyboard in VR | 75 cm wide, 70 cm ahead, 30 cm below eye level, 30° tilt, 15 mm cursor | Applying changes repositions a visible keyboard relative to your headset |
+| SteamVR | Autostart on first registration | Start vrime with SteamVR; available only when connected |
+
+The default OSC destination is your own computer. Only change it to a host you trust:
+vrime sends typing status to `/chatbox/typing` and submitted messages to `/chatbox/input`.
 
 ### Starting with SteamVR
 
-When vrime connects to SteamVR, it registers
-`SteamVR/vrime.vrmanifest` (app key `vrime`). On the first
-registration it also turns on autostart, so SteamVR launches vrime whenever SteamVR starts.
-After that the choice is yours: toggle it under SteamVR Settings → Startup / Shutdown →
-Choose Startup Overlay Apps. The registration is refreshed on every start, so moving the
-build folder only needs one manual start. This also applies to `dotnet run`.
+On the first connected launch, vrime registers [its app manifest](SteamVR/vrime.vrmanifest)
+and enables autostart. SteamVR stores that preference. You can change it in vrime or under
+**SteamVR Settings → Startup / Shutdown → Choose Startup Overlay Apps**.
 
-## How it works
+Each connected launch refreshes the registered path, including `dotnet run`. If you move
+the app or switch builds, start SteamVR and manually launch your preferred copy of vrime once.
 
-- **Rime data.** On startup vrime mirrors your Weasel user directory (`%APPDATA%\Rime`, or the
-  `RimeUserDir` set for Weasel) into its own user directory at
-  `%USERPROFILE%\AppData\LocalLow\DefaultCompany\vrime\Rime\user`, then deploys it there.
-  It cannot share Weasel's directory, because user dictionaries (`*.userdb`) are LevelDB
-  databases locked by whichever process opens them first. `build/`, `sync/`, `*.userdb`,
-  `installation.yaml`, `user.yaml` and `*.zip` are not mirrored. Files of 16 MB or more are
-  hard-linked instead of copied. Logs go to `...\vrime\Rime\logs`.
-- **Learned words** stay separate: words learned in vrime do not reach Weasel and vice versa.
+## Rime configuration and local data
+
+Edit your configuration in Weasel, then restart vrime. On startup, vrime mirrors
+`%APPDATA%\Rime` (or Weasel's custom `RimeUserDir`) and deploys it to a separate directory.
+This avoids conflicts with Weasel's open user dictionaries. **Learned words do not sync**
+between the two apps.
+
+Under `%LOCALAPPDATA%\vrime\`:
+
+| Path | Contents |
+| --- | --- |
+| `settings.json` | OSC and overlay preferences saved by vrime |
+| `Rime\user\` | Mirrored configuration, build output, and vrime's own learned words |
+| `Rime\logs\` | Rime diagnostics |
+
+The mirror excludes `build/`, `sync/`, `*.userdb`, `installation.yaml`, `user.yaml`, and
+`*.zip`. Files of 16 MiB or more are hard-linked when possible. Don't edit the mirror:
+changes can be overwritten on startup or affect the original file through a hard link.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| **Show overlay** is disabled | Start SteamVR, restart vrime, and check the desktop toolbar for connection errors. |
+| No Chinese candidates | Check that Weasel works on the desktop, switch from **英** to **中**, and check the status below the keys. |
+| The chatbox stays empty | Enable OSC in VRChat and check the destination. A **Sent** status means vrime sent a UDP packet, not that VRChat displayed it. |
+| A message is throttled | Wait for the send interval and press **发送** again. The message stays in the editor. |
+| Characters appear as boxes | Install the appropriate supplemental fonts in Windows Optional Features. Missing glyphs do not change the text sent. |
+
+## Implementation
+
 - **Overlay.** WPF draws the keyboard into a 1280×640 bitmap on demand. The desktop window
   displays that bitmap directly. On the dispatcher thread, vrime copies changed frames into
   a Direct3D 11 texture on the headset adapter and submits it with `SetOverlayTexture`.
   Controller cursors are separate overlays, so moving them within a key needs no redraw.
 - **Text.** WPF uses installed Windows fonts, starting with Segoe UI and Microsoft YaHei UI.
-- **Output.** `/chatbox/input` with immediate send, plus `/chatbox/typing` while composing.
-  Sends are throttled (1.5 s by default) because VRChat drops messages sent
-  too quickly.
-
-## Configuration
-
-Open **Settings** in the desktop toolbar. **Apply** saves changes immediately;
-**Cancel** discards edits. **Restore defaults** fills in the original values for review.
-
-- **VRChat OSC:** destination host and UDP port, notification sound and minimum send interval.
-  Only use a trusted destination: it receives your messages and typing status.
-- **Keyboard in VR:** width, distance, drop, tilt and cursor diameter. Applying placement
-  changes repositions a visible keyboard in front of the headset.
-- **SteamVR:** change automatic startup while connected. SteamVR stores this preference.
-
-Other settings are stored in `%USERPROFILE%\AppData\LocalLow\DefaultCompany\vrime\settings.json`.
-
-## Building
-
-Run `dotnet build -c Release` and start `bin/Release/net10.0-windows/vrime.exe`.
-Keep the executable together with the rest of the output directory.
 
 ## Project layout
 
@@ -103,16 +123,10 @@ Keep the executable together with the rest of the output directory.
 | `Overlay/` | OpenVR overlay, controller input, placement |
 | `Output/` | VRChat OSC chatbox sender |
 | `Program.cs` | Desktop mirror, mouse and physical keyboard input |
+| `SettingsWindow.cs`, `Settings.cs` | Desktop settings dialog, validation, and persistence |
 | `VrimeController.cs` | Message buffer tying Rime, the views and output together |
 | `OpenVR/` | OpenVR v2.15.6 C# bindings and `openvr_api.dll` |
 | `SteamVR/` | SteamVR action manifest, default bindings and app manifest |
-
-## Known limitations
-
-- Glyph coverage depends on installed fonts. If Chinese characters appear as boxes, install
-  the corresponding supplemental fonts in Windows Optional Features. Missing glyphs do not affect sending.
-- The trigger also reaches the VR app underneath; overlay apps cannot claim exclusive input.
-- A built player also opens a desktop window, including when SteamVR starts it.
 
 ## Third-party
 

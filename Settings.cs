@@ -22,8 +22,7 @@ internal sealed record Settings
     public Placement Overlay { get; init; } = new();
 
     internal static readonly string DirectoryPath = Path.Combine(
-        Environment.GetEnvironmentVariable("USERPROFILE") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        "AppData", "LocalLow", "DefaultCompany", "vrime");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "vrime");
     private static readonly string FilePath = Path.Combine(DirectoryPath, "settings.json");
 
     internal void Validate()
