@@ -1,0 +1,18 @@
+{
+  "source": "builtin",
+  "applications": [
+    {
+      "app_key": "vrime",
+      "launch_type": "binary",
+      "binary_path_windows": "../vrime.exe",
+      "is_dashboard_overlay": true,
+      "action_manifest_path": "actions.json",
+      "strings": {
+        "en_us": {
+          "name": "vrime",
+          "description": "Rime keyboard overlay that types into the VRChat chatbox"
+        }
+      }
+    }
+  ]
+}

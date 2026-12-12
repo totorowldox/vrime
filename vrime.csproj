@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Vrime</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="SteamVR/**;OpenVR/LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="OpenVR/openvr_api.dll" TargetPath="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

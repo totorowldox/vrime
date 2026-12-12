@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Vrime.Output;
+using Vrime.Rime;
+
+namespace Vrime.Keyboard;
+
+public sealed class KeyboardView
+{
+    public const int Width = 1280, Height = 640;
+    private const double Margin = 16, Gap = 6;
+    private static readonly Typeface Font = new(new FontFamily(
+        "Segoe UI, Microsoft YaHei UI, Microsoft JhengHei UI, Yu Gothic UI, Segoe UI Symbol, Segoe UI Emoji"),
+        FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+
+    private static Brush Solid(uint rgb)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static readonly Brush Background = Solid(0x1e1f24), Normal = Solid(0x33353c), Special = Solid(0x2a2c33),
+        Accent = Solid(0x3b6fd8), Disabled = Solid(0x26272c), Foreground = Solid(0xe8e8ec), Dim = Solid(0x9a9ca6),
+        Preedit = Solid(0x8fb4ff), Warning = Solid(0xff6b6b);
+
+    private sealed record Button(Rect Bounds, FormattedText Label, Action Press, KeyDef Key = null,
+        FormattedText Alternate = null, bool Highlight = false);
+
+    private readonly List<Button> _buttons = new();
+    private readonly int _fixedCount;
+    private readonly Point?[] _points = new Point?[3];
+    private readonly Button[] _hover = new Button[3];
+    private readonly VrimeController _controller;
+    private readonly DrawingVisual _visual = new();
+    private bool _shift, _locked, _canSend, _dirty = true;
+    private long _lastShift;
+    private int _revision = -1;
+    private FormattedText _message, _counter, _preedit, _status;
+    public RenderTargetBitmap Texture { get; } = new(Width, Height, 96, 96, PixelFormats.Pbgra32);
+    public event Action HideRequested;
+
+    private static FormattedText Text(string label, int size, Brush brush = null) =>
+        new(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Font, size, brush ?? Foreground, 1);
+
+    public KeyboardView(VrimeController controller)
+    {
+        _controller = controller;
+        double unit = (Width - 2 * Margin + Gap) / KeyboardLayout.RowUnits;
+        double y = 192;
+        foreach (var row in KeyboardLayout.Rows)
+        {
+            double x = Margin;
+            foreach (var key in row)
+            {
+                x += key.Offset * unit;
+                var rect = new Rect(x, y, key.Width * unit - Gap, 74.4);
+                var label = key.Kind == KeyKind.Char ? Text(key.Char.ToString(), 34) : Text(key.Label, 28);
+                var alternate = key.Kind switch
+                {
+                    KeyKind.Char => Text(key.ShiftChar.ToString(), 34),
+                    KeyKind.Shift => Text("⇪", 28),
+                    KeyKind.AsciiToggle => Text("英", 28),
+                    _ => null,
+                };
+                _buttons.Add(new Button(rect, label, () => OnKey(key), key, alternate));
+                x += key.Width * unit;
+            }
+            y += 74.4 + Gap;
+        }
+        _fixedCount = _buttons.Count;
+    }
+
+    public void SetPointer(int id, Vector2? uv)
+    {
+        Point? next = uv is { } p ? new Point(p.X * Width, (1 - p.Y) * Height) : null;
+        if (_points[id] == next) return;
+        _points[id] = next;
+        var hit = Hit(next);
+        if (id == 2 || hit != _hover[id]) _dirty = true;
+        _hover[id] = hit;
+    }
+
+    private Button Hit(Point? point)
+    {
+        if (point is { } p)
+            foreach (var button in _buttons)
+                if (button.Bounds.Contains(p)) return button;
+        return null;
+    }
+
+    public bool Press(int id)
+    {
+        if (_hover[id] is not { } button) return false;
+        button.Press();
+        _dirty = true;
+        return true;
+    }
+
+    private void OnKey(KeyDef key)
+    {
+        switch (key.Kind)
+        {
+            case KeyKind.Char:
+                _controller.HandleKey(_shift ? key.ShiftChar : key.Char, _shift ? RimeKeys.ShiftMask : 0);
+                _shift = _locked;
+                break;
+            case KeyKind.Keysym: _controller.HandleKey(key.Keysym, 0); break;
+            case KeyKind.Shift:
+                long now = Environment.TickCount64;
+                _locked = !_locked && _shift && now - _lastShift < 400;
+                _shift = _locked || !_shift;
+                _lastShift = now;
+                break;
+            case KeyKind.AsciiToggle: _controller.ToggleAsciiMode(); break;
+            case KeyKind.Send: _controller.SendMessageToChatbox(); break;
+            case KeyKind.Clear: _controller.ClearMessage(); break;
+            case KeyKind.Hide: HideRequested?.Invoke(); break;
+        }
+    }
+
+    private void RefreshContent()
+    {
+        var engine = _controller.Engine;
+        var snap = engine.Snapshot;
+        _message = Text(_controller.Message, 34);
+        _message.MaxTextWidth = 1098;
+        _message.MaxTextHeight = 104;
+        int length = _controller.MessageLength;
+        _counter = Text($"{length}/{OscChatbox.MaxLength}", 24, length > OscChatbox.MaxLength ? Warning : Dim);
+        _status = Text(engine.State == RimeEngineState.Ready ? $"{snap.SchemaName}   {_controller.OutputStatus}"
+            : $"Rime: {engine.State}   {engine.Error ?? engine.LastNotification}", 20, Dim);
+        _preedit = Text(snap.Preedit, 30, Preedit);
+        _preedit.MaxTextWidth = 1124;
+        _preedit.MaxLineCount = 1;
+        double x = Margin + (snap.Preedit.Length == 0 ? 0 : _preedit.Width + 12);
+        _buttons.RemoveRange(_fixedCount, _buttons.Count - _fixedCount);
+        for (int i = 0; i < Math.Min(10, snap.Candidates.Count); i++)
+        {
+            int index = i;
+            var c = snap.Candidates[i];
+            var label = Text(string.IsNullOrEmpty(c.Comment) ? $"{c.Label}. {c.Text}" : $"{c.Label}. {c.Text} {c.Comment}", 30);
+            double width = label.Width + 24;
+            if (x + width > 1140) continue;
+            _buttons.Add(new Button(new Rect(x, 126, width, 60), label, () => _controller.SelectCandidate(index),
+                Highlight: i == snap.HighlightedIndex));
+            x += width + Gap;
+        }
+        if (snap.Candidates.Count > 0)
+        {
+            _buttons.Add(new Button(new Rect(1146, 126, 56, 60), Text("◀", 26), () => _controller.HandleKey(RimeKeys.PageUp, 0)));
+            _buttons.Add(new Button(new Rect(1208, 126, 56, 60), Text("▶", 26), () => _controller.HandleKey(RimeKeys.PageDown, 0)));
+        }
+        for (int i = 0; i < _points.Length; i++) _hover[i] = Hit(_points[i]);
+    }
+
+    public bool Render()
+    {
+        if (_revision != _controller.Revision)
+        {
+            _revision = _controller.Revision;
+            RefreshContent();
+            _dirty = true;
+        }
+        if (!_dirty && _canSend == _controller.CanSend) return false;
+        _dirty = false;
+        _canSend = _controller.CanSend;
+        using (var dc = _visual.RenderOpen())
+        {
+            dc.DrawRectangle(Background, null, new Rect(0, 0, Width, Height));
+            dc.DrawText(_message, new Point(Margin, Margin));
+            dc.DrawText(_counter, new Point(Width - Margin - _counter.Width, Margin));
+            dc.DrawText(_preedit, new Point(Margin, 156 - _preedit.Height / 2));
+            dc.DrawText(_status, new Point(Margin, 609 - _status.Height / 2));
+            foreach (var button in _buttons) DrawButton(dc, button);
+            if (_points[2] is { } mouse) dc.DrawEllipse(Brushes.White, null, mouse, 11, 11);
+        }
+        Texture.Render(_visual);
+        return true;
+    }
+
+    private void DrawButton(DrawingContext dc, Button button)
+    {
+        var rect = button.Bounds;
+        var kind = button.Key?.Kind;
+        var brush = kind switch
+        {
+            KeyKind.Char => Normal,
+            KeyKind.Send => _canSend ? Accent : Disabled,
+            KeyKind.Shift when _shift => Accent,
+            _ => button.Highlight ? Accent : Special,
+        };
+        dc.DrawRectangle(brush, null, rect);
+        foreach (var hit in _hover)
+        {
+            if (!ReferenceEquals(hit, button)) continue;
+            dc.PushOpacity(0.18);
+            dc.DrawRectangle(Brushes.White, null, rect);
+            dc.Pop();
+            break;
+        }
+        bool alternate = kind switch
+        {
+            KeyKind.Char => _shift,
+            KeyKind.Shift => _locked,
+            KeyKind.AsciiToggle => _controller.Engine.Snapshot.IsAsciiMode,
+            _ => false,
+        };
+        var label = alternate ? button.Alternate : button.Label;
+        dc.DrawText(label, new Point(rect.X + (rect.Width - label.Width) / 2, rect.Y + (rect.Height - label.Height) / 2));
+    }
+}

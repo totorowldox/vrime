@@ -1,0 +1,23 @@
+{
+  "action_manifest_version": 0,
+  "controller_type": "knuckles",
+  "name": "vrime default (knuckles)",
+  "description": "Trigger presses keys; double-press b on the left controller toggles the keyboard.",
+  "bindings": {
+    "/actions/vrime": {
+      "poses": [
+        { "output": "/actions/vrime/in/pointer", "path": "/user/hand/left/pose/tip" },
+        { "output": "/actions/vrime/in/pointer", "path": "/user/hand/right/pose/tip" }
+      ],
+      "haptics": [
+        { "output": "/actions/vrime/out/haptic", "path": "/user/hand/left/output/haptic" },
+        { "output": "/actions/vrime/out/haptic", "path": "/user/hand/right/output/haptic" }
+      ],
+      "sources": [
+        { "path": "/user/hand/left/input/trigger", "mode": "trigger", "inputs": { "click": { "output": "/actions/vrime/in/click" } } },
+        { "path": "/user/hand/right/input/trigger", "mode": "trigger", "inputs": { "click": { "output": "/actions/vrime/in/click" } } },
+        { "path": "/user/hand/left/input/b", "mode": "button", "inputs": { "double": { "output": "/actions/vrime/in/toggle" } } }
+      ]
+    }
+  }
+}
