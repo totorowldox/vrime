@@ -19,12 +19,16 @@ internal sealed class MainWindow : Window
     private readonly VrOverlay _overlay;
     private readonly DispatcherTimer _timer = new();
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-    private readonly Button _toggle = new() { Width = 160, Focusable = false };
+    private readonly Button _toggle = new() { MinWidth = 120, Focusable = false };
 
     [STAThread]
     public static void Main()
     {
         var app = new Application();
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml"),
+        });
         using var controller = new VrimeController();
         var view = new KeyboardView(controller);
         using var overlay = new VrOverlay(view, controller.Current.Overlay);
@@ -41,23 +45,34 @@ internal sealed class MainWindow : Window
         Height = 625;
         MinWidth = 540;
         MinHeight = 320;
-        Background = Brushes.Black;
-        Foreground = Brushes.WhiteSmoke;
-        FontSize = 17;
+        Background = new SolidColorBrush(Color.FromRgb(0x1e, 0x1f, 0x24));
+        FontSize = 14;
+        UseLayoutRounding = true;
         InputMethod.SetIsInputMethodEnabled(this, false);
         var panel = new DockPanel();
-        var toolbar = new DockPanel { Height = 32, Margin = new Thickness(8, 4, 8, 4) };
+        var toolbar = new DockPanel { Margin = new Thickness(14, 9, 14, 9) };
         _toggle.IsEnabled = overlay.Ready;
         _toggle.Click += (_, _) => { if (overlay.IsVisible) overlay.Hide(); else overlay.Show(); };
-        toolbar.Children.Add(_toggle);
-        var settings = new Button { Content = "Settings", Width = 110, Focusable = false };
+        var settings = new Button { Content = "Settings", MinWidth = 92, Focusable = false, Margin = new Thickness(8, 0, 0, 0) };
         settings.Click += (_, _) => new SettingsWindow(controller, overlay) { Owner = this }.ShowDialog();
         DockPanel.SetDock(settings, Dock.Right);
         toolbar.Children.Add(settings);
+        DockPanel.SetDock(_toggle, Dock.Right);
+        toolbar.Children.Add(_toggle);
+        toolbar.Children.Add(new System.Windows.Shapes.Ellipse
+        {
+            Width = 8, Height = 8, Fill = overlay.Ready ? Brushes.MediumAquamarine : Brushes.LightSlateGray,
+        });
+        _status.Foreground = Brushes.LightGray;
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         toolbar.Children.Add(_status);
-        DockPanel.SetDock(toolbar, Dock.Top);
-        panel.Children.Add(toolbar);
+        var header = new Border
+        {
+            Child = toolbar, Background = new SolidColorBrush(Color.FromRgb(0x25, 0x26, 0x2c)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x38, 0x39, 0x40)), BorderThickness = new Thickness(0, 0, 0, 1),
+        };
+        DockPanel.SetDock(header, Dock.Top);
+        panel.Children.Add(header);
         var image = new Image { Source = view.Texture, Stretch = Stretch.Uniform };
         image.MouseLeave += (_, _) => view.SetPointer(2, null);
         image.MouseMove += (_, e) => PointMouse(e.GetPosition(image));
@@ -90,7 +105,7 @@ internal sealed class MainWindow : Window
         _controller.Tick();
         _overlay.Tick();
         if (_view.Render()) _overlay.Submit();
-        if (_status.Text != _overlay.Status) _status.Text = _overlay.Status;
+        if (_status.Text != _overlay.Status) _status.ToolTip = _status.Text = _overlay.Status;
         string label = _overlay.IsVisible ? "Hide overlay" : "Show overlay";
         if (_toggle.Content as string != label)
         {

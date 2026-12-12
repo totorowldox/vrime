@@ -13,36 +13,38 @@ internal sealed class SettingsWindow : Window
 {
     private readonly VrimeController _controller;
     private readonly VrOverlay _overlay;
-    private readonly TextBox _host = Field(200), _port = Field(88), _interval = Field(88);
+    private readonly TextBox _host = Field(), _port = Field(), _interval = Field();
     private readonly CheckBox _notify = new() { Content = "Play notification sound on send" };
     private readonly CheckBox _startup = new() { Content = "Start vrime with SteamVR" };
     private readonly Slider _width = Range(30, 200), _distance = Range(20, 200), _drop = Range(0, 100),
         _tilt = Range(0, 90), _cursor = Range(3, 50);
-    private readonly TextBlock _error = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _error = new() { Foreground = Brushes.LightSalmon, TextWrapping = TextWrapping.Wrap };
     private readonly bool? _initialStartup;
 
     public SettingsWindow(VrimeController controller, VrOverlay overlay)
     {
         _controller = controller;
         _overlay = overlay;
-        Title = "vrime settings";
+        Title = "Settings  ·  vrime";
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Width = 520;
-        MinWidth = 460;
+        Width = 568;
+        MinWidth = 490;
         MinHeight = 300;
         MaxHeight = SystemParameters.WorkArea.Height;
         SizeToContent = SizeToContent.Height;
-        FontSize = 15;
-        Background = Brushes.White;
-        var root = new DockPanel { Margin = new Thickness(22, 10, 22, 18) };
+        FontSize = 14;
+        UseLayoutRounding = true;
+        Background = new SolidColorBrush(Color.FromRgb(0x1e, 0x1f, 0x24));
+        var root = new DockPanel { Margin = new Thickness(20, 6, 20, 18) };
         Content = root;
-        var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var footer = new DockPanel { Margin = new Thickness(0, 16, 0, 0) };
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
-        var reset = new Button { Content = "Restore defaults", Padding = new Thickness(12, 6, 12, 6) };
+        var reset = new Button { Content = "Restore defaults" };
         reset.Click += (_, _) => Populate(new Settings(), _initialStartup.HasValue ? true : null);
         var cancel = new Button { Content = "Cancel", IsCancel = true, Width = 86 };
         var apply = new Button { Content = "Apply", IsDefault = true, Width = 86, Margin = new Thickness(8, 0, 0, 0) };
+        apply.SetResourceReference(StyleProperty, "AccentButtonStyle");
         apply.Click += (_, _) => Apply();
         DockPanel.SetDock(apply, Dock.Right);
         DockPanel.SetDock(cancel, Dock.Right);
@@ -52,20 +54,41 @@ internal sealed class SettingsWindow : Window
         footer.Children.Add(reset);
         DockPanel.SetDock(_error, Dock.Bottom);
         root.Children.Add(_error);
-        var panel = new StackPanel();
-        root.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        void Section(string title) => panel.Children.Add(new TextBlock
+        var sections = new StackPanel();
+        root.Children.Add(new ScrollViewer { Content = sections, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var cardBrush = new SolidColorBrush(Color.FromRgb(0x2a, 0x2c, 0x33));
+        var accent = new SolidColorBrush(Color.FromRgb(0xa8, 0xc6, 0xff));
+        StackPanel Section(string title)
         {
-            Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brushes.MidnightBlue,
-            Margin = new Thickness(0, 12, 0, 6),
-        });
+            sections.Children.Add(new TextBlock
+            {
+                Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(2, 14, 0, 7),
+            });
+            var content = new StackPanel();
+            sections.Children.Add(new Border
+            {
+                Child = content, Background = cardBrush, CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(16, 9, 16, 9),
+            });
+            return content;
+        }
+        var panel = Section("VRChat OSC");
         void Row(string label, Control field, string unit = null)
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-            row.Children.Add(new Label { Content = label, Target = field, Width = 172, Padding = new Thickness(0, 3, 0, 3) });
+            row.Children.Add(new Label
+            {
+                Content = label, Target = field, Width = 158, Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
             if (field is Slider slider)
             {
-                var value = new TextBlock { Width = 68, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                var value = new TextBlock
+                {
+                    Width = 68, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = accent, FontWeight = FontWeights.SemiBold,
+                };
                 DockPanel.SetDock(value, Dock.Right);
                 row.Children.Add(value);
                 void Update() => value.Text = $"{slider.Value:0} {unit}";
@@ -75,32 +98,29 @@ internal sealed class SettingsWindow : Window
             row.Children.Add(field);
             panel.Children.Add(row);
         }
-        Section("VRChat OSC");
         Row("Destination host", _host);
         Row("UDP port", _port);
-        Row("Send interval (seconds)", _interval);
+        Row("Send interval (sec)", _interval);
         panel.Children.Add(_notify);
-        Section("Keyboard in VR");
+        panel = Section("Keyboard in VR");
         Row("Keyboard width", _width, "cm");
         Row("Distance ahead", _distance, "cm");
         Row("Below eye level", _drop, "cm");
         Row("Tilt", _tilt, "°");
         Row("Cursor diameter", _cursor, "mm");
-        Section("SteamVR");
+        panel = Section("SteamVR");
         _initialStartup = overlay.AutoLaunch;
         _startup.IsEnabled = _initialStartup.HasValue;
         panel.Children.Add(_startup);
         if (!_startup.IsEnabled) panel.Children.Add(new TextBlock
         {
-            Text = "Connect to SteamVR to change startup preferences.", Foreground = Brushes.DimGray, FontSize = 13,
+            Text = "Connect to SteamVR to change startup preferences.", Foreground = Brushes.LightGray, FontSize = 13,
+            Margin = new Thickness(0, 2, 0, 4), TextWrapping = TextWrapping.Wrap,
         });
         Populate(controller.Current, _initialStartup);
     }
 
-    private static TextBox Field(double width) => new()
-    {
-        Width = width, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(5, 2, 5, 2),
-    };
+    private static TextBox Field() => new() { VerticalContentAlignment = VerticalAlignment.Center };
 
     private static Slider Range(int min, int max) => new()
     {
