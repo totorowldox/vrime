@@ -5,6 +5,7 @@
     <RootNamespace>Vrime</RootNamespace>
     <PlatformTarget>x64</PlatformTarget>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

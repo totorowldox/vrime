@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Numerics;
@@ -23,7 +24,11 @@ namespace Vrime.Overlay
         private static readonly string[] HandPaths = { "/user/hand/left", "/user/hand/right" };
         private static readonly Color[] CursorColors = { Color.FromRgb(0x4d, 0xd0, 0xe1), Color.FromRgb(0xff, 0xa7, 0x26) };
 
-        private KeyboardView _view;
+        private readonly KeyboardView _view;
+        private Process _server;
+        private long _nextProbe;
+        private bool _waitingForExit;
+        internal event Action ConnectionChanged;
         private bool _ready;
         private ulong _overlay;
         private readonly ulong[] _cursors = new ulong[HandPaths.Length];
@@ -51,13 +56,31 @@ namespace Vrime.Overlay
         {
             _view = view;
             _placement = placement;
+            _view.HideRequested += Hide;
+        }
 
-            // OpenVR.Init would launch SteamVR; only attach when it is already running.
-            var servers = System.Diagnostics.Process.GetProcessesByName("vrserver");
-            foreach (var process in servers) process.Dispose();
-            if (servers.Length == 0)
+        private void TryConnect()
+        {
+            if (Environment.TickCount64 < _nextProbe) return;
+            _nextProbe = Environment.TickCount64 + 3000;
+            if (_waitingForExit)
             {
-                Status = "SteamVR not running; desktop only (restart after starting SteamVR)";
+                if (!_server.HasExited) return;
+                _waitingForExit = false;
+            }
+            _server?.Dispose();
+            _server = null;
+            // OpenVR.Init would launch SteamVR; only attach when it is already running.
+            using var self = Process.GetCurrentProcess();
+            foreach (var process in Process.GetProcessesByName("vrserver"))
+            {
+                if (_server == null && !process.HasExited && process.SessionId == self.SessionId)
+                    _server = process;
+                else process.Dispose();
+            }
+            if (_server == null)
+            {
+                Status = "Waiting for SteamVR · Desktop keyboard available";
                 return;
             }
 
@@ -65,7 +88,7 @@ namespace Vrime.Overlay
             OpenVR.Init(ref initError, EVRApplicationType.VRApplication_Overlay);
             if (initError != EVRInitError.None)
             {
-                Status = $"SteamVR unavailable ({initError}); desktop only";
+                Status = $"SteamVR unavailable ({initError}); retrying";
                 return;
             }
 
@@ -80,31 +103,58 @@ namespace Vrime.Overlay
             }
             catch (Exception e)
             {
-                Status = e.Message;
-                OpenVR.Shutdown();
-                _texture?.Dispose();
+                Status = $"{e.Message} · Retrying";
+                ReleaseSession(true);
                 return;
             }
 
-            _view.HideRequested += Hide;
             _ready = true;
             Status = "SteamVR ready; double-press the left B/Y/menu button to open";
+            ConnectionChanged?.Invoke();
         }
 
         public void Dispose()
         {
-            if (!_ready) return;
-            _ready = false;
             _view.HideRequested -= Hide;
-            foreach (var cursor in _cursors) OpenVR.Overlay.DestroyOverlay(cursor);
-            OpenVR.Overlay.DestroyOverlay(_overlay);
+            if (_ready) ReleaseSession(!_server.HasExited);
+            _server?.Dispose();
+        }
+
+        private void ReleaseSession(bool serverAlive)
+        {
+            bool connected = _ready;
+            _ready = false;
+            IsVisible = false;
+            _toggleWasDown = false;
+            Array.Clear(_clickWasDown);
+            for (int hand = 0; hand < _cursors.Length; hand++)
+            {
+                _view.SetPointer(hand, null);
+                if (serverAlive && _cursors[hand] != 0) OpenVR.Overlay.DestroyOverlay(_cursors[hand]);
+                _cursors[hand] = 0;
+            }
+            if (serverAlive && _overlay != 0) OpenVR.Overlay.DestroyOverlay(_overlay);
+            _overlay = 0;
             OpenVR.Shutdown();
-            _texture.Dispose();
+            _texture?.Dispose();
+            _texture = null;
+            _nextProbe = Environment.TickCount64 + 3000;
+            if (connected) ConnectionChanged?.Invoke();
         }
 
         public void Tick()
         {
-            if (!_ready) return;
+            if (!_ready)
+            {
+                TryConnect();
+                return;
+            }
+            if (_server.HasExited)
+            {
+                Status = "SteamVR disconnected · Waiting for SteamVR";
+                ReleaseSession(false);
+                return;
+            }
             PollEvents();
             if (!_ready) return;
             OpenVR.Input.UpdateActionState(_activeSets, (uint)Marshal.SizeOf<VRActiveActionSet_t>());
@@ -272,8 +322,9 @@ namespace Vrime.Overlay
             {
                 if ((EVREventType)ev.eventType != EVREventType.VREvent_Quit) continue;
                 OpenVR.System.AcknowledgeQuit_Exiting();
-                Dispose();
-                System.Windows.Application.Current.Shutdown();
+                Status = "SteamVR shutting down · Waiting for restart";
+                _waitingForExit = true;
+                ReleaseSession(false);
                 return;
             }
         }

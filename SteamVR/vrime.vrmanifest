@@ -5,6 +5,7 @@
       "app_key": "vrime",
       "launch_type": "binary",
       "binary_path_windows": "../vrime.exe",
+      "arguments": "--background",
       "is_dashboard_overlay": true,
       "action_manifest_path": "actions.json",
       "strings": {

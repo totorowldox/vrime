@@ -1,6 +1,8 @@
 using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Threading;
+using Forms = System.Windows.Forms;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,11 +22,22 @@ internal sealed class MainWindow : Window
     private readonly DispatcherTimer _timer = new();
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
     private readonly Button _toggle = new() { MinWidth = 120, Focusable = false };
+    private readonly EventWaitHandle _activation;
+    private readonly System.Windows.Shapes.Ellipse _indicator = new() { Width = 8, Height = 8 };
+    private SettingsWindow _settings;
 
     [STAThread]
     public static void Main()
     {
-        var app = new Application();
+        // Queue manual activation even if the first instance is still starting.
+        using var activation = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\vrime.desktop", out bool first);
+        if (!first)
+        {
+            if (!Array.Exists(Environment.GetCommandLineArgs(), arg => arg == "--background")) activation.Set();
+            return;
+        }
+
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml"),
@@ -32,14 +45,44 @@ internal sealed class MainWindow : Window
         using var controller = new VrimeController();
         var view = new KeyboardView(controller);
         using var overlay = new VrOverlay(view, controller.Current.Overlay);
-        app.Run(new MainWindow(controller, view, overlay));
+        var window = new MainWindow(controller, view, overlay, activation);
+        using var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Desktop keyboard", null, (_, _) => window.ShowDesktop());
+        menu.Items.Add("Settings", null, (_, _) => window.ShowSettings());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => app.Shutdown());
+        using var tray = new Forms.NotifyIcon
+        {
+            Text = "vrime", Icon = System.Drawing.SystemIcons.Application, ContextMenuStrip = menu, Visible = true,
+        };
+        tray.DoubleClick += (_, _) => window.ShowDesktop();
+        app.Run();
     }
 
-    public MainWindow(VrimeController controller, KeyboardView view, VrOverlay overlay)
+    private void ShowDesktop()
+    {
+        if (_settings != null) { _settings.Activate(); return; }
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void ShowSettings()
+    {
+        if (_settings != null) { _settings.Activate(); return; }
+        _settings = new SettingsWindow(_controller, _overlay);
+        if (IsVisible) _settings.Owner = this;
+        else _settings.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        try { _settings.ShowDialog(); }
+        finally { _settings = null; }
+    }
+
+    public MainWindow(VrimeController controller, KeyboardView view, VrOverlay overlay, EventWaitHandle activation)
     {
         _controller = controller;
         _view = view;
         _overlay = overlay;
+        _activation = activation;
         Title = "vrime";
         Width = 1100;
         Height = 625;
@@ -54,15 +97,12 @@ internal sealed class MainWindow : Window
         _toggle.IsEnabled = overlay.Ready;
         _toggle.Click += (_, _) => { if (overlay.IsVisible) overlay.Hide(); else overlay.Show(); };
         var settings = new Button { Content = "Settings", MinWidth = 92, Focusable = false, Margin = new Thickness(8, 0, 0, 0) };
-        settings.Click += (_, _) => new SettingsWindow(controller, overlay) { Owner = this }.ShowDialog();
+        settings.Click += (_, _) => ShowSettings();
         DockPanel.SetDock(settings, Dock.Right);
         toolbar.Children.Add(settings);
         DockPanel.SetDock(_toggle, Dock.Right);
         toolbar.Children.Add(_toggle);
-        toolbar.Children.Add(new System.Windows.Shapes.Ellipse
-        {
-            Width = 8, Height = 8, Fill = overlay.Ready ? Brushes.MediumAquamarine : Brushes.LightSlateGray,
-        });
+        toolbar.Children.Add(_indicator);
         _status.Foreground = Brushes.LightGray;
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         toolbar.Children.Add(_status);
@@ -95,6 +135,8 @@ internal sealed class MainWindow : Window
             e.Handled = true;
         };
         _timer.Tick += (_, _) => Tick();
+        Closing += (_, e) => { e.Cancel = true; Hide(); };
+        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
         Closed += (_, _) => _timer.Stop();
         Tick();
         _timer.Start();
@@ -102,10 +144,17 @@ internal sealed class MainWindow : Window
 
     private void Tick()
     {
+        if (_activation.WaitOne(0)) ShowDesktop();
         _controller.Tick();
+        bool wasReady = _overlay.Ready;
         _overlay.Tick();
-        if (_view.Render()) _overlay.Submit();
-        if (_status.Text != _overlay.Status) _status.ToolTip = _status.Text = _overlay.Status;
+        if (_view.Render() || !wasReady && _overlay.Ready) _overlay.Submit();
+        if (_status.Text != _overlay.Status)
+        {
+            _status.ToolTip = _status.Text = _overlay.Status;
+            _toggle.IsEnabled = _overlay.Ready;
+            _indicator.Fill = _overlay.Ready ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
+        }
         string label = _overlay.IsVisible ? "Hide overlay" : "Show overlay";
         if (_toggle.Content as string != label)
         {

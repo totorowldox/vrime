@@ -22,8 +22,12 @@ dotnet build -c Release
 .\bin\Release\net10.0-windows\vrime.exe
 ```
 
-For VR, **start SteamVR before launching vrime**. Otherwise vrime stays in desktop mode
-until you restart it. Keep the entire build output together, including `openvr_api.dll`
+vrime starts in the Windows notification area. Double-click its tray icon to open the
+desktop keyboard, or right-click for **Desktop keyboard**, **Settings**, and **Exit**.
+Closing or minimizing the window hides it. Launching vrime again opens the existing instance.
+
+You can start SteamVR before or after vrime. The app waits in the background and reconnects
+when SteamVR restarts. Keep the entire build output together, including `openvr_api.dll`
 and the `SteamVR` folder. The app uses WPF and does not require Unity.
 
 ## Send your first message
@@ -56,7 +60,7 @@ Valve Index, Oculus Touch, and Vive controllers. Trigger presses also reach the 
 
 ## Settings
 
-Open **Settings** in the desktop toolbar. **Apply** saves your changes. **Restore defaults**
+Open **Settings** from the tray or desktop toolbar. **Apply** saves your changes. **Restore defaults**
 lets you review the defaults before applying them. **Cancel** discards unapplied edits.
 
 | Section | Defaults | What changes |
@@ -100,7 +104,7 @@ changes can be overwritten on startup or affect the original file through a hard
 
 | Symptom | What to check |
 | --- | --- |
-| **Show overlay** is disabled | Start SteamVR, restart vrime, and check the desktop toolbar for connection errors. |
+| **Show overlay** is disabled | Start SteamVR, allow a few seconds for connection, and check the desktop toolbar for errors. |
 | No Chinese candidates | Check that Weasel works on the desktop, switch from **英** to **中**, and check the status below the keys. |
 | The chatbox stays empty | Enable OSC in VRChat and check the destination. A **Sent** status means vrime sent a UDP packet, not that VRChat displayed it. |
 | A message is throttled | Wait for the send interval and press **发送** again. The message stays in the editor. |
@@ -127,6 +131,8 @@ changes can be overwritten on startup or affect the original file through a hard
 | `VrimeController.cs` | Message buffer tying Rime, the views and output together |
 | `OpenVR/` | OpenVR v2.15.6 C# bindings and `openvr_api.dll` |
 | `SteamVR/` | SteamVR action manifest, default bindings and app manifest |
+
+See the [roadmap](ROADMAP.md) for planned work.
 
 ## Third-party
 

@@ -19,7 +19,7 @@ internal sealed class SettingsWindow : Window
     private readonly Slider _width = Range(30, 200), _distance = Range(20, 200), _drop = Range(0, 100),
         _tilt = Range(0, 90), _cursor = Range(3, 50);
     private readonly TextBlock _error = new() { Foreground = Brushes.LightSalmon, TextWrapping = TextWrapping.Wrap };
-    private readonly bool? _initialStartup;
+    private bool? _initialStartup;
 
     public SettingsWindow(VrimeController controller, VrOverlay overlay)
     {
@@ -109,14 +109,23 @@ internal sealed class SettingsWindow : Window
         Row("Tilt", _tilt, "°");
         Row("Cursor diameter", _cursor, "mm");
         panel = Section("SteamVR");
-        _initialStartup = overlay.AutoLaunch;
-        _startup.IsEnabled = _initialStartup.HasValue;
         panel.Children.Add(_startup);
-        if (!_startup.IsEnabled) panel.Children.Add(new TextBlock
+        var hint = new TextBlock
         {
             Text = "Connect to SteamVR to change startup preferences.", Foreground = Brushes.LightGray, FontSize = 13,
             Margin = new Thickness(0, 2, 0, 4), TextWrapping = TextWrapping.Wrap,
-        });
+        };
+        panel.Children.Add(hint);
+        void RefreshStartup()
+        {
+            _initialStartup = overlay.AutoLaunch;
+            _startup.IsChecked = _initialStartup;
+            _startup.IsEnabled = _initialStartup.HasValue;
+            hint.Visibility = _startup.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
+        }
+        RefreshStartup();
+        overlay.ConnectionChanged += RefreshStartup;
+        Closed += (_, _) => overlay.ConnectionChanged -= RefreshStartup;
         Populate(controller.Current, _initialStartup);
     }
 
