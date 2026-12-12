@@ -14,6 +14,7 @@ public sealed class KeyboardView
 {
     public const int Width = 1280, Height = 640;
     private const double Margin = 16, Gap = 6;
+    private const double Corner = 6;
     private static readonly Typeface Font = new(new FontFamily(
         "Segoe UI, Microsoft YaHei UI, Microsoft JhengHei UI, Yu Gothic UI, Segoe UI Symbol, Segoe UI Emoji"),
         FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
@@ -43,8 +44,7 @@ public sealed class KeyboardView
     private readonly Button[] _hover = new Button[3];
     private readonly VrimeController _controller;
     private readonly DrawingVisual _visual = new();
-    private bool _shift, _locked, _canSend, _dirty = true;
-    private long _lastShift;
+    private bool _shift, _caps, _canSend, _dirty = true;
     private int _revision = -1;
     private FormattedText _message, _counter, _preedit, _status;
     public RenderTargetBitmap Texture { get; } = new(Width, Height, 96, 96, PixelFormats.Pbgra32);
@@ -63,13 +63,11 @@ public sealed class KeyboardView
             double x = Margin;
             foreach (var key in row)
             {
-                x += key.Offset * unit;
                 var rect = new Rect(x, y, key.Width * unit - Gap, 74.4);
                 var label = key.Kind == KeyKind.Char ? Text(key.Char.ToString(), 34) : Text(key.Label, 28);
                 var alternate = key.Kind switch
                 {
                     KeyKind.Char => Text(key.ShiftChar.ToString(), 34),
-                    KeyKind.Shift => Text("⇪", 28),
                     KeyKind.AsciiToggle => Text("英", 28),
                     _ => null,
                 };
@@ -108,21 +106,23 @@ public sealed class KeyboardView
         return true;
     }
 
+    private bool UseAlternate(KeyDef key) => _shift ^ (_caps && char.IsAsciiLetter(key.Char));
+
     private void OnKey(KeyDef key)
     {
         switch (key.Kind)
         {
             case KeyKind.Char:
-                _controller.HandleKey(_shift ? key.ShiftChar : key.Char, _shift ? RimeKeys.ShiftMask : 0);
-                _shift = _locked;
+                _controller.HandleKey(UseAlternate(key) ? key.ShiftChar : key.Char, _shift ? RimeKeys.ShiftMask : 0);
+                _shift = false;
                 break;
-            case KeyKind.Keysym: _controller.HandleKey(key.Keysym, 0); break;
-            case KeyKind.Shift:
-                long now = Environment.TickCount64;
-                _locked = !_locked && _shift && now - _lastShift < 400;
-                _shift = _locked || !_shift;
-                _lastShift = now;
+            case KeyKind.Keysym:
+                bool shiftTab = key.Keysym == RimeKeys.Tab && _shift;
+                _controller.HandleKey(key.Keysym, shiftTab ? RimeKeys.ShiftMask : 0);
+                if (shiftTab) _shift = false;
                 break;
+            case KeyKind.CapsLock: _caps = !_caps; break;
+            case KeyKind.Shift: _shift = !_shift; break;
             case KeyKind.AsciiToggle: _controller.ToggleAsciiMode(); break;
             case KeyKind.Send: _controller.SendMessageToChatbox(); break;
             case KeyKind.Clear: _controller.ClearMessage(); break;
@@ -202,9 +202,10 @@ public sealed class KeyboardView
             foreach (var press in _presses)
             {
                 dc.PushOpacity(0.35);
-                dc.DrawRectangle(Preedit, null, press.Bounds);
+                dc.DrawRoundedRectangle(Preedit, null, press.Bounds, Corner, Corner);
                 dc.Pop();
-                dc.DrawRectangle(Preedit, null, new Rect(press.Bounds.Left, press.Bounds.Bottom - 4, press.Bounds.Width, 4));
+                var underline = new Rect(press.Bounds.Left + Corner, press.Bounds.Bottom - 4, press.Bounds.Width - 2 * Corner, 4);
+                dc.DrawRoundedRectangle(Preedit, null, underline, 2, 2);
             }
             if (_points[2] is { } mouse) dc.DrawEllipse(Brushes.White, null, mouse, 11, 11);
         }
@@ -221,25 +222,27 @@ public sealed class KeyboardView
             KeyKind.Char => Normal,
             KeyKind.Send => _canSend ? Accent : Disabled,
             KeyKind.Shift when _shift => Accent,
+            KeyKind.CapsLock when _caps => Accent,
             _ => button.Highlight ? Accent : Special,
         };
-        dc.DrawRectangle(brush, null, rect);
+        dc.DrawRoundedRectangle(brush, null, rect, Corner, Corner);
         foreach (var hit in _hover)
         {
             if (!ReferenceEquals(hit, button)) continue;
             dc.PushOpacity(0.18);
-            dc.DrawRectangle(Brushes.White, null, rect);
+            dc.DrawRoundedRectangle(Brushes.White, null, rect, Corner, Corner);
             dc.Pop();
             break;
         }
         bool alternate = kind switch
         {
-            KeyKind.Char => _shift,
-            KeyKind.Shift => _locked,
+            KeyKind.Char => UseAlternate(button.Key),
             KeyKind.AsciiToggle => _controller.Engine.Snapshot.IsAsciiMode,
             _ => false,
         };
         var label = alternate ? button.Alternate : button.Label;
         dc.DrawText(label, new Point(rect.X + (rect.Width - label.Width) / 2, rect.Y + (rect.Height - label.Height) / 2));
+        if (button.Key?.Char is 'f' or 'j')
+            dc.DrawRoundedRectangle(Dim, null, new Rect(rect.X + rect.Width / 2 - 10, rect.Bottom - 11, 20, 3), 1.5, 1.5);
     }
 }

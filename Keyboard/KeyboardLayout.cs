@@ -8,6 +8,7 @@ namespace Vrime.Keyboard
         Char,
         Keysym,
         Shift,
+        CapsLock,
         AsciiToggle,
         Send,
         Clear,
@@ -21,28 +22,30 @@ namespace Vrime.Keyboard
         public char Char;
         public char ShiftChar;
         public int Keysym;
-        /// <summary>Width in key units; offset is the gap before the key, also in units.</summary>
+        /// <summary>Width in standard key units.</summary>
         public float Width = 1f;
-        public float Offset;
     }
 
-    /// <summary>US QWERTY layout, 14.5 units wide.</summary>
+    /// <summary>US ANSI rows with a custom chatbox bottom row.</summary>
     public static class KeyboardLayout
     {
-        public const float RowUnits = 14.5f;
+        public const float RowUnits = 15f;
 
         public static readonly IReadOnlyList<IReadOnlyList<KeyDef>> Rows = new[]
         {
-            Row(Chars("`1234567890-=", "~!@#$%^&*()_+"), new[] { Sym("⌫", RimeKeys.BackSpace, 1.5f) }),
-            Row(Indent(Chars("qwertyuiop[]\\", "QWERTYUIOP{}|"), 1.5f)),
-            Row(Indent(Chars("asdfghjkl;'", "ASDFGHJKL:\""), 1.5f), new[] { Sym("⏎", RimeKeys.Return, 2f) }),
-            Row(new[] { Special(KeyKind.Shift, "⇧", 2.5f) }, Chars("zxcvbnm,./", "ZXCVBNM<>?"), new[] { Special(KeyKind.Shift, "⇧", 2f) }),
+            Row(Chars("`1234567890-=", "~!@#$%^&*()_+"), new[] { Sym("⌫", RimeKeys.BackSpace, 2f) }),
+            Row(new[] { Sym("Tab", RimeKeys.Tab, 1.5f) }, Chars("qwertyuiop[]", "QWERTYUIOP{}"),
+                new[] { new KeyDef { Kind = KeyKind.Char, Char = '\\', ShiftChar = '|', Width = 1.5f } }),
+            Row(new[] { Special(KeyKind.CapsLock, "Caps", 1.75f) }, Chars("asdfghjkl;'", "ASDFGHJKL:\""),
+                new[] { Sym("⏎", RimeKeys.Return, 2.25f) }),
+            Row(new[] { Special(KeyKind.Shift, "⇧", 2.25f) }, Chars("zxcvbnm,./", "ZXCVBNM<>?"),
+                new[] { Special(KeyKind.Shift, "⇧", 2.75f) }),
             Row(new[]
             {
                 Special(KeyKind.AsciiToggle, "中", 1.5f),
                 Sym("←", RimeKeys.Left, 1f),
                 Sym("→", RimeKeys.Right, 1f),
-                Sym("", RimeKeys.Space, 5.5f),
+                Sym("", RimeKeys.Space, 6f),
                 Special(KeyKind.Clear, "清空", 1.5f),
                 Special(KeyKind.Send, "发送", 2f),
                 Special(KeyKind.Hide, "隐藏", 2f),
@@ -54,12 +57,6 @@ namespace Vrime.Keyboard
             var keys = new KeyDef[normal.Length];
             for (var i = 0; i < normal.Length; i++)
                 keys[i] = new KeyDef { Kind = KeyKind.Char, Char = normal[i], ShiftChar = shifted[i] };
-            return keys;
-        }
-
-        private static KeyDef[] Indent(KeyDef[] keys, float units)
-        {
-            keys[0].Offset = units;
             return keys;
         }
 

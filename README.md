@@ -30,7 +30,9 @@ Enable OSC in VRChat (Action Menu → Options → OSC → Enabled). Messages go 
 
 | Key | Action |
 | --- | --- |
-| ⇧ | Shift for the next key; double-press to lock |
+| ⇧ | Shift the next character or Tab; tap again to cancel |
+| Caps | Toggle uppercase letters on the overlay keyboard; Shift reverses case |
+| Tab | Send Tab to Rime (Shift + Tab for reverse navigation where supported) |
 | 中 / 英 | Toggle Rime's ascii mode |
 | ◀ ▶ | Previous / next candidate page |
 | 清空 | Clear the composition and the message |
