@@ -73,19 +73,21 @@ build folder only needs one manual start. This also applies to `dotnet run`.
   Controller cursors are separate overlays, so moving them within a key needs no redraw.
 - **Text.** WPF uses installed Windows fonts, starting with Segoe UI and Microsoft YaHei UI.
 - **Output.** `/chatbox/input` with immediate send, plus `/chatbox/typing` while composing.
-  Sends are throttled (`minSendInterval`, 1.5 s by default) because VRChat drops messages sent
+  Sends are throttled (1.5 s by default) because VRChat drops messages sent
   too quickly.
 
 ## Configuration
 
-Edit these source files and rebuild to change defaults:
+Open **Settings** in the desktop toolbar. **Apply** saves changes immediately;
+**Cancel** discards edits. **Restore defaults** fills in the original values for review.
 
-- `VrimeController.cs`: OSC host and port, notification sound, minimum send interval
-- `Overlay/VrOverlay.cs`: width, distance, drop, tilt and cursor size
-- `Program.cs`: visible and hidden polling intervals
-- `Keyboard/KeyboardView.cs`: text rendering and font fallback
+- **VRChat OSC:** destination host and UDP port, notification sound and minimum send interval.
+  Only use a trusted destination: it receives your messages and typing status.
+- **Keyboard in VR:** width, distance, drop, tilt and cursor diameter. Applying placement
+  changes repositions a visible keyboard in front of the headset.
+- **SteamVR:** change automatic startup while connected. SteamVR stores this preference.
 
-The keyboard opens in front of the headset each time it is shown.
+Other settings are stored in `%USERPROFILE%\AppData\LocalLow\DefaultCompany\vrime\settings.json`.
 
 ## Building
 

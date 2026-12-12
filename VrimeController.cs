@@ -3,6 +3,8 @@ using System.Text;
 using System;
 using Vrime.Output;
 using Vrime.Rime;
+using System.Net.Sockets;
+using Vrime.Overlay;
 
 namespace Vrime
 {
@@ -11,10 +13,7 @@ namespace Vrime
     /// </summary>
     public sealed class VrimeController : IDisposable
     {
-        private const string oscHost = "127.0.0.1";
-        private const int oscPort = 9000;
-        private const bool notifySound = true;
-        private const float minSendInterval = 1.5f;
+        internal Settings Current { get; private set; } = new();
 
         private readonly StringBuilder _message = new StringBuilder();
         private OscChatbox _chatbox;
@@ -23,7 +22,7 @@ namespace Vrime
         public string Message => _message.ToString();
         public int MessageLength => _message.Length;
         public string OutputStatus { get; private set; } = "";
-        public bool CanSend => _message.Length is > 0 and <= OscChatbox.MaxLength && _chatbox.CanSendNow;
+        public bool CanSend => _message.Length is > 0 and <= OscChatbox.MaxLength && _chatbox?.CanSendNow == true;
 
         /// <summary>Increments whenever anything a view displays may have changed.</summary>
         public int Revision { get; private set; }
@@ -33,16 +32,49 @@ namespace Vrime
 
         public VrimeController()
         {
-            var dataRoot = Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE") ??
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "AppData", "LocalLow", "DefaultCompany", "vrime", "Rime");
+            var dataRoot = Path.Combine(Settings.DirectoryPath, "Rime");
             var logDir = Path.Combine(dataRoot, "logs");
             var userDir = Path.Combine(dataRoot, "user");
             Directory.CreateDirectory(logDir);
 
             Engine = new RimeEngine();
             Engine.Start(userDir, logDir);
-            _chatbox = new OscChatbox(oscHost, oscPort, minSendInterval);
+            try
+            {
+                Current = Settings.Load();
+                _chatbox = new OscChatbox(Current.Host, Current.Port, Current.Interval);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+                or FormatException or SocketException)
+            {
+                OutputStatus = $"OSC disabled. Check Settings: {e.Message}";
+            }
+        }
+
+        internal void Apply(Settings next, VrOverlay overlay)
+        {
+            bool reconnect = _chatbox == null || next.Host != Current.Host || next.Port != Current.Port;
+            var replacement = reconnect ? new OscChatbox(next.Host, next.Port, next.Interval) : null;
+            try
+            {
+                overlay.ApplyPlacement(next.Overlay);
+                next.Save();
+            }
+            catch
+            {
+                replacement?.Dispose();
+                overlay.ApplyPlacement(Current.Overlay);
+                throw;
+            }
+            if (replacement != null)
+            {
+                _chatbox?.Dispose();
+                _chatbox = replacement;
+                OutputStatus = "";
+                Revision++;
+            }
+            _chatbox.MinSendInterval = next.Interval;
+            Current = next;
         }
 
         public void Tick()
@@ -55,7 +87,7 @@ namespace Vrime
                 _lastEngineNote = note;
                 Revision++;
             }
-            _chatbox.SetTyping(_message.Length > 0 || Engine.Snapshot.IsComposing);
+            _chatbox?.SetTyping(_message.Length > 0 || Engine.Snapshot.IsComposing);
         }
 
         public void Dispose()
@@ -108,7 +140,8 @@ namespace Vrime
                 OutputStatus = $"Too long: {_message.Length}/{OscChatbox.MaxLength}";
                 return;
             }
-            if (!_chatbox.Send(_message.ToString(), notifySound))
+            if (_chatbox == null) return;
+            if (!_chatbox.Send(_message.ToString(), Current.Notify))
             {
                 OutputStatus = "Throttled, try again in a moment";
                 return;

@@ -27,7 +27,7 @@ internal sealed class MainWindow : Window
         var app = new Application();
         using var controller = new VrimeController();
         var view = new KeyboardView(controller);
-        using var overlay = new VrOverlay(view);
+        using var overlay = new VrOverlay(view, controller.Current.Overlay);
         app.Run(new MainWindow(controller, view, overlay));
     }
 
@@ -50,6 +50,11 @@ internal sealed class MainWindow : Window
         _toggle.IsEnabled = overlay.Ready;
         _toggle.Click += (_, _) => { if (overlay.IsVisible) overlay.Hide(); else overlay.Show(); };
         toolbar.Children.Add(_toggle);
+        var settings = new Button { Content = "Settings", Width = 110, Focusable = false };
+        settings.Click += (_, _) => new SettingsWindow(controller, overlay) { Owner = this }.ShowDialog();
+        DockPanel.SetDock(settings, Dock.Right);
+        toolbar.Children.Add(settings);
+        _status.TextTrimming = TextTrimming.CharacterEllipsis;
         toolbar.Children.Add(_status);
         DockPanel.SetDock(toolbar, Dock.Top);
         panel.Children.Add(toolbar);

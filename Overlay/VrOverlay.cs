@@ -14,11 +14,8 @@ namespace Vrime.Overlay
     /// </summary>
     public sealed class VrOverlay : IDisposable
     {
-        private const float widthMeters = 0.75f;
-        private const float distance = 0.7f;
-        private const float drop = 0.3f;
-        private const float tiltDegrees = 30f;
-        private const float cursorMeters = 0.015f;
+        private Placement _placement;
+        private float WidthMeters => _placement.WidthCm / 100f;
 
         private const string OverlayKey = "vrime.keyboard";
         private const string AppKey = "vrime";
@@ -50,9 +47,10 @@ namespace Vrime.Overlay
         public bool IsVisible { get; private set; }
         public string Status { get; private set; } = "SteamVR not started";
 
-        public VrOverlay(KeyboardView view)
+        internal VrOverlay(KeyboardView view, Placement placement)
         {
             _view = view;
+            _placement = placement;
 
             // OpenVR.Init would launch SteamVR; only attach when it is already running.
             var servers = System.Diagnostics.Process.GetProcessesByName("vrserver");
@@ -156,13 +154,13 @@ namespace Vrime.Overlay
         private void CreateOverlays()
         {
             _overlay = CreateOverlay(OverlayKey, "vrime");
-            Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, widthMeters), "SetOverlayWidthInMeters");
+            Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, WidthMeters), "SetOverlayWidthInMeters");
 
             for (var hand = 0; hand < _cursors.Length; hand++)
             {
                 var cursor = CreateOverlay($"{OverlayKey}.cursor{hand}", $"vrime cursor {hand}");
                 _cursors[hand] = cursor;
-                Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, cursorMeters), "SetOverlayWidthInMeters");
+                Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, _placement.CursorMm / 1000f), "SetOverlayWidthInMeters");
                 Check(OpenVR.Overlay.SetOverlaySortOrder(cursor, 1), "SetOverlaySortOrder");
                 SetRaw(cursor, CreateDot(32, CursorColors[hand]), 32, 32);
             }
@@ -176,6 +174,27 @@ namespace Vrime.Overlay
             if (error == EVROverlayError.KeyInUse) error = OpenVR.Overlay.FindOverlay(key, ref handle);
             Check(error, $"CreateOverlay {key}");
             return handle;
+        }
+
+        internal bool? AutoLaunch => _ready && OpenVR.Applications.IsApplicationInstalled(AppKey)
+            ? OpenVR.Applications.GetApplicationAutoLaunch(AppKey) : null;
+
+        internal void SetAutoLaunch(bool enabled)
+        {
+            var error = OpenVR.Applications.SetApplicationAutoLaunch(AppKey, enabled);
+            if (error != EVRApplicationError.None)
+                throw new InvalidOperationException($"Other settings saved. SteamVR startup update failed: {error}");
+        }
+
+        internal void ApplyPlacement(Placement next)
+        {
+            if (next == _placement) return;
+            _placement = next;
+            if (!_ready) return;
+            Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, WidthMeters), "Keyboard width");
+            foreach (var cursor in _cursors)
+                Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, next.CursorMm / 1000f), "Cursor diameter");
+            if (IsVisible) PlaceInFrontOfHead();
         }
 
         private static void RegisterWithSteamVR()
@@ -269,12 +288,12 @@ namespace Vrime.Overlay
             var head = new Vector3(m.m3, m.m7, m.m11);
             var forward = new Vector3(-m.m2, 0f, -m.m10);
             forward = forward.LengthSquared() > 1e-4f ? Vector3.Normalize(forward) : -Vector3.UnitZ;
-            _center = head + forward * distance - Vector3.UnitY * drop;
+            _center = head + forward * (_placement.DistanceCm / 100f) - Vector3.UnitY * (_placement.DropCm / 100f);
 
             // The overlay's visible face points along its +Z; aim it at the user, then tilt.
             var z = -forward;
             var y = Vector3.UnitY;
-            var tilt = tiltDegrees * MathF.PI / 180f;
+            var tilt = _placement.TiltDegrees * MathF.PI / 180f;
             _normal = z * MathF.Cos(tilt) + y * MathF.Sin(tilt);
             _up = y * MathF.Cos(tilt) - z * MathF.Sin(tilt);
             _right = Vector3.Cross(_up, _normal);
@@ -291,9 +310,9 @@ namespace Vrime.Overlay
                 OpenVR.Overlay.HideOverlay(cursor);
                 return;
             }
-            var heightMeters = widthMeters * KeyboardView.Height / KeyboardView.Width;
+            var heightMeters = WidthMeters * KeyboardView.Height / KeyboardView.Width;
             // Slightly in front of the keyboard so it never z-fights with it.
-            var position = _center + _right * ((p.X - 0.5f) * widthMeters) + _up * ((p.Y - 0.5f) * heightMeters) + _normal * 0.002f;
+            var position = _center + _right * ((p.X - 0.5f) * WidthMeters) + _up * ((p.Y - 0.5f) * heightMeters) + _normal * 0.002f;
             var t = Pose(position);
             OpenVR.Overlay.SetOverlayTransformAbsolute(cursor, Origin, ref t);
             OpenVR.Overlay.ShowOverlay(cursor);

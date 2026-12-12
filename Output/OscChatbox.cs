@@ -17,12 +17,11 @@ namespace Vrime.Output
         private bool? _typing;
 
         /// <summary>Minimum seconds between messages; VRChat drops chatbox messages sent too quickly.</summary>
-        private float MinSendInterval { get; }
+        internal float MinSendInterval { get; set; }
 
         public OscChatbox(string host, int port, float minSendInterval)
         {
-            _udp = new UdpClient();
-            _udp.Connect(host, port);
+            _udp = new UdpClient(host, port);
             MinSendInterval = minSendInterval;
         }
 
