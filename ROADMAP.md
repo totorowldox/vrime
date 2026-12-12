@@ -7,14 +7,14 @@
 - [x] Keep one instance per Windows session. A second manual launch opens the existing desktop keyboard.
 - [x] Start in the notification area. Offer Desktop keyboard, Settings, and Exit without requiring a persistent window.
 - [x] Wait for SteamVR, attach when it starts, and return to waiting when it exits.
-- [ ] Verify the full lifecycle on a headset, including controller input after a SteamVR restart.
+- [x] Verify the full lifecycle on a headset, including controller input after a SteamVR restart.
 
 ### Distribution and onboarding
 
-- [ ] Package a portable Windows x64 ZIP and publish it through GitHub Releases.
-- [ ] Add a branded application icon and version information.
-- [ ] Add screenshots and a short demonstration GIF to the README.
-- [ ] Write a Simplified Chinese README.
+- [x] Package a portable Windows x64 ZIP and automate GitHub Releases for version tags.
+- [x] Add a branded application icon and version information.
+- [x] Add screenshots and a short demonstration GIF to the README.
+- [x] Write a Simplified Chinese README.
 
 ## Priority 2 — Improve typing in VR
 
@@ -32,5 +32,5 @@
 - [ ] Exercise recovery from SteamVR crashes, interrupted connections, and repeated restarts.
 - [ ] Show actionable diagnostics when Rime deployment fails.
 - [ ] Test desktop windows across mixed-DPI and multi-monitor setups.
-- [ ] Add Windows builds to GitHub Actions.
+- [x] Add Windows builds to GitHub Actions.
 - [ ] Choose a project license and document third-party notices for distribution.

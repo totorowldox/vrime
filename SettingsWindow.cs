@@ -25,7 +25,7 @@ internal sealed class SettingsWindow : Window
     {
         _controller = controller;
         _overlay = overlay;
-        Title = "Settings  ·  vrime";
+        Title = $"Settings  ·  vrime {VrimeController.Version}";
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Width = 568;
         MinWidth = 490;

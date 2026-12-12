@@ -1,4 +1,6 @@
-# vrime
+# <img src="docs/images/logo.svg" width="288" alt="vrime">
+
+English · [简体中文](README.zh-CN.md) · [Releases](https://github.com/totorowldox/vrime/releases) · [Windows builds](https://github.com/totorowldox/vrime/actions/workflows/windows.yml)
 
 Type Chinese in VRChat with your own [Rime](https://rime.im) setup. vrime puts a keyboard
 in SteamVR, shows candidates as you type, and sends your message to the VRChat chatbox over OSC.
@@ -6,29 +8,27 @@ in SteamVR, shows candidates as you type, and sends your message to the VRChat c
 vrime uses the Rime engine installed with [Weasel (小狼毫)](https://github.com/rime/weasel).
 You can also use the desktop window with a mouse and physical keyboard, without a headset.
 
+![Typing 你好世界 with Rime and selecting candidates](docs/images/demo.gif)
+
 ## Requirements
 
-- **Desktop:** Windows 10 or 11 (x64), a working Weasel configuration, and the
-  [.NET 10 Desktop Runtime or SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (x64).
+- **Desktop:** Windows 10 or 11 (x64) and a working Weasel configuration.
 - **VR overlay:** SteamVR and a Direct3D 11-capable GPU.
 - **Chatbox:** VRChat with OSC enabled under **Action Menu → Options → OSC → Enabled**.
 
-## Build and run
+## Install and run
 
-With the .NET 10 SDK installed, run these commands in PowerShell from the repository root:
-
-```powershell
-dotnet build -c Release
-.\bin\Release\net10.0-windows\vrime.exe
-```
+Download `vrime-vX.Y.Z-win-x64.zip` from [GitHub Releases](https://github.com/totorowldox/vrime/releases),
+extract the entire archive to a permanent folder, and run `vrime.exe`. The portable ZIP includes
+the .NET runtime, not Weasel. For unreleased builds, see [Build from source](#build-from-source).
 
 vrime starts in the Windows notification area. Double-click its tray icon to open the
 desktop keyboard, or right-click for **Desktop keyboard**, **Settings**, and **Exit**.
 Closing or minimizing the window hides it. Launching vrime again opens the existing instance.
 
 You can start SteamVR before or after vrime. The app waits in the background and reconnects
-when SteamVR restarts. Keep the entire build output together, including `openvr_api.dll`
-and the `SteamVR` folder. The app uses WPF and does not require Unity.
+when SteamVR restarts. The release bundles .NET and OpenVR into `vrime.exe`. Keep the
+`SteamVR` folder beside it so SteamVR can read the manifests and controller bindings.
 
 ## Send your first message
 
@@ -41,6 +41,8 @@ and the `SteamVR` folder. The app uses WPF and does not require Unity.
 
 For a desktop test, skip step 2 and click the keys or type in the focused window.
 The physical keyboard also goes through Rime, including any configured Shift-tap shortcut.
+
+![Keyboard with candidate buttons, editing controls and a Shuangpin composition](docs/images/keyboard.png)
 
 ### Keyboard controls
 
@@ -84,14 +86,16 @@ lets you review the defaults before applying them. **Cancel** discards unapplied
 The default OSC destination is your own computer. Only change it to a host you trust:
 vrime sends typing status to `/chatbox/typing` and submitted messages to `/chatbox/input`.
 
+<img src="docs/images/settings.png" width="480" alt="Desktop settings for OSC, keyboard placement and SteamVR startup">
+
 ### Starting with SteamVR
 
 On the first connected launch, vrime registers [its app manifest](SteamVR/vrime.vrmanifest)
 and enables autostart. SteamVR stores that preference. You can change it in vrime or under
 **SteamVR Settings → Startup / Shutdown → Choose Startup Overlay Apps**.
 
-Each connected launch refreshes the registered path, including `dotnet run`. If you move
-the app or switch builds, start SteamVR and manually launch your preferred copy of vrime once.
+Each connection refreshes the registered path, including when using `dotnet run`. To switch
+builds, exit the running instance from the tray and launch your preferred copy with SteamVR running.
 
 ## Rime configuration and local data
 
@@ -121,6 +125,22 @@ changes can be overwritten on startup or affect the original file through a hard
 | The chatbox stays empty | Enable OSC in VRChat and check the destination. A **Sent** status means vrime sent a UDP packet, not that VRChat displayed it. |
 | A message is throttled | Wait for the send interval and press **发送** again. The message stays in the editor. |
 | Characters appear as boxes | Install the appropriate supplemental fonts in Windows Optional Features. Missing glyphs do not change the text sent. |
+
+## Build from source
+
+Install the [.NET 10 SDK for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0).
+From the repository root in PowerShell:
+
+```powershell
+dotnet build -c Release
+.\bin\Release\net10.0-windows\vrime.exe
+```
+
+Run `./scripts/package.ps1` to produce a self-contained ZIP in `bin/releases/`. The single-file
+executable extracts its native libraries to the .NET bundle cache at launch.
+GitHub Actions builds and checks this package on branch pushes and pull requests.
+Pushing a release tag such as `v0.1.0` sets the executable version and publishes the ZIP
+as a GitHub Release. Only push a version tag when you intend to publish.
 
 ## Implementation
 

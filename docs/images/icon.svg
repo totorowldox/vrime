@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>vrime — V and return key</title>
+  <rect x="10" y="10" width="236" height="236" rx="36" fill="#fff" stroke="#000" stroke-width="20"/>
+  <path d="M34 72H58L81 156L104 72H128L94 184H68Z"/>
+  <path d="M204 78H222V152H162L180 170L167 183L127 143L167 103L180 116L162 134H204Z"/>
+</svg>

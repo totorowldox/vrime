@@ -4,12 +4,16 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Vrime</RootNamespace>
     <PlatformTarget>x64</PlatformTarget>
+    <Version>0.1.0</Version>
+    <Product>vrime</Product>
+    <Description>SteamVR keyboard for Rime and VRChat</Description>
+    <ApplicationIcon>vrime.ico</ApplicationIcon>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <None Update="SteamVR/**;OpenVR/LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="SteamVR/**;OpenVR/LICENSE" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Update="OpenVR/openvr_api.dll" TargetPath="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

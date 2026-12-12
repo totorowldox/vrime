@@ -16,6 +16,7 @@ namespace Vrime
     public sealed class VrimeController : IDisposable
     {
         internal Settings Current { get; private set; } = new();
+        internal static readonly string Version = typeof(VrimeController).Assembly.GetName().Version.ToString(3);
 
         private string _message = "";
         internal int Caret { get; private set; }

@@ -83,7 +83,7 @@ namespace Vrime.Rime
                     user_data_dir = Utf8(userDataDir),
                     distribution_name = Utf8("vrime"),
                     distribution_code_name = Utf8("vrime"),
-                    distribution_version = Utf8("0.1.0"),
+                    distribution_version = Utf8(VrimeController.Version),
                     app_name = Utf8("rime.vrime"),
                     min_log_level = 1,
                     log_dir = Utf8(logDir),

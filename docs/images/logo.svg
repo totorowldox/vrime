@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="280" viewBox="0 0 768 280">
+  <title>VRIME</title>
+  <rect x="10" y="10" width="748" height="260" rx="36" fill="#fff" stroke="#000" stroke-width="20"/>
+  <rect x="184" y="36" width="548" height="208" rx="20"/>
+  <path d="M39 60H68L101 184L134 60H163L117 220H85Z"/>
+  <g fill="#fff">
+    <path fill-rule="evenodd" d="M218 220V60H272C304 60 323 78 323 109C323 132 312 149 294 156L330 220H297L265 161H246V220ZM246 136H272C287 136 295 127 295 110C295 94 287 85 272 85H246Z"/>
+    <path d="M355 60H449V85H416V195H449V220H355V195H388V85H355Z"/>
+    <path d="M475 220V60H507L533 138L559 60H591V220H565V116L543 180H523L501 116V220Z"/>
+    <path d="M619 60H706V85H647V126H700V151H647V195H708V220H619Z"/>
+  </g>
+</svg>

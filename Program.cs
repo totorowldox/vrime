@@ -51,9 +51,10 @@ internal sealed class MainWindow : Window
         menu.Items.Add("Settings", null, (_, _) => window.ShowSettings());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => app.Shutdown());
+        using var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
         using var tray = new Forms.NotifyIcon
         {
-            Text = "vrime", Icon = System.Drawing.SystemIcons.Application, ContextMenuStrip = menu, Visible = true,
+            Text = $"vrime {VrimeController.Version}", Icon = icon, ContextMenuStrip = menu, Visible = true,
         };
         tray.DoubleClick += (_, _) => window.ShowDesktop();
         app.Run();
