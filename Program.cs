@@ -14,18 +14,8 @@ using Vrime.Rime;
 
 namespace Vrime;
 
-internal sealed class MainWindow : Window
+internal static class Program
 {
-    private readonly VrimeController _controller;
-    private readonly KeyboardView _view;
-    private readonly VrOverlay _overlay;
-    private readonly DispatcherTimer _timer = new();
-    private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-    private readonly Button _toggle = new() { MinWidth = 120, Focusable = false };
-    private readonly EventWaitHandle _activation;
-    private readonly System.Windows.Shapes.Ellipse _indicator = new() { Width = 8, Height = 8 };
-    private SettingsWindow _settings;
-
     [STAThread]
     public static void Main()
     {
@@ -38,17 +28,29 @@ internal sealed class MainWindow : Window
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml"),
-        });
         using var controller = new VrimeController();
-        var view = new KeyboardView(controller);
-        using var overlay = new VrOverlay(view, controller.Current.Overlay);
-        var window = new MainWindow(controller, view, overlay, activation);
+        using var overlay = new VrOverlay(controller);
+        MainWindow window = null;
+        SettingsWindow settings = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.0 / 30) };
+        timer.Tick += (_, _) =>
+        {
+            if (activation.WaitOne(0)) ShowDesktop();
+            controller.Tick();
+            overlay.Tick();
+            if (overlay.IsVisible || window?.IsVisible == true)
+            {
+                overlay.View.RepeatBackspace();
+                if (overlay.View.Render() && overlay.IsVisible) overlay.Submit();
+            }
+            if (window?.IsVisible == true) window.UpdateStatus();
+            var interval = TimeSpan.FromSeconds(1.0 / (overlay.IsVisible ? 90 : 30));
+            if (timer.Interval != interval) timer.Interval = interval;
+        };
+        timer.Start();
         using var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Desktop keyboard", null, (_, _) => window.ShowDesktop());
-        menu.Items.Add("Settings", null, (_, _) => window.ShowSettings());
+        menu.Items.Add("Desktop keyboard", null, (_, _) => ShowDesktop());
+        menu.Items.Add("Settings", null, (_, _) => ShowSettings());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => app.Shutdown());
         using var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
@@ -56,34 +58,58 @@ internal sealed class MainWindow : Window
         {
             Text = $"vrime {VrimeController.Version}", Icon = icon, ContextMenuStrip = menu, Visible = true,
         };
-        tray.DoubleClick += (_, _) => window.ShowDesktop();
+        tray.DoubleClick += (_, _) => ShowDesktop();
         app.Run();
-    }
+        timer.Stop();
 
-    private void ShowDesktop()
-    {
-        if (_settings != null) { _settings.Activate(); return; }
-        Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        Activate();
-    }
+        void LoadTheme()
+        {
+            var dictionaries = app.Resources.MergedDictionaries;
+            if (dictionaries.Count == 0)
+                dictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml"),
+                });
+        }
 
-    private void ShowSettings()
-    {
-        if (_settings != null) { _settings.Activate(); return; }
-        _settings = new SettingsWindow(_controller, _overlay);
-        if (IsVisible) _settings.Owner = this;
-        else _settings.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        try { _settings.ShowDialog(); }
-        finally { _settings = null; }
-    }
+        void ShowDesktop()
+        {
+            if (settings != null) { settings.Activate(); return; }
+            LoadTheme();
+            window ??= new MainWindow(controller, overlay, ShowSettings);
+            if (overlay.View.Render() && overlay.IsVisible) overlay.Submit();
+            window.UpdateStatus();
+            window.Show();
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+        }
 
-    public MainWindow(VrimeController controller, KeyboardView view, VrOverlay overlay, EventWaitHandle activation)
+        void ShowSettings()
+        {
+            if (settings != null) { settings.Activate(); return; }
+            LoadTheme();
+            settings = new SettingsWindow(controller, overlay);
+            if (window?.IsVisible == true) settings.Owner = window;
+            else settings.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            try { settings.ShowDialog(); }
+            finally { settings = null; }
+        }
+    }
+}
+
+internal sealed class MainWindow : Window
+{
+    private readonly VrimeController _controller;
+    private readonly VrOverlay _overlay;
+    private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+    private readonly Button _toggle = new() { MinWidth = 120, Focusable = false };
+    private readonly System.Windows.Shapes.Ellipse _indicator = new() { Width = 8, Height = 8 };
+
+    public MainWindow(VrimeController controller, VrOverlay overlay, Action showSettings)
     {
         _controller = controller;
-        _view = view;
+        var view = overlay.View;
         _overlay = overlay;
-        _activation = activation;
         Title = "vrime";
         Width = 1100;
         Height = 625;
@@ -98,7 +124,7 @@ internal sealed class MainWindow : Window
         _toggle.IsEnabled = overlay.Ready;
         _toggle.Click += (_, _) => { if (overlay.IsVisible) overlay.Hide(); else overlay.Show(); };
         var settings = new Button { Content = "Settings", MinWidth = 92, Focusable = false, Margin = new Thickness(8, 0, 0, 0) };
-        settings.Click += (_, _) => ShowSettings();
+        settings.Click += (_, _) => showSettings();
         DockPanel.SetDock(settings, Dock.Right);
         toolbar.Children.Add(settings);
         DockPanel.SetDock(_toggle, Dock.Right);
@@ -114,18 +140,39 @@ internal sealed class MainWindow : Window
         };
         DockPanel.SetDock(header, Dock.Top);
         panel.Children.Add(header);
-        var image = new Image { Source = view.Texture, Stretch = Stretch.Uniform };
-        image.MouseLeave += (_, _) => view.SetPointer(2, null);
+        var image = new Image { Source = view.DesktopImage, Stretch = Stretch.Uniform };
+        var offset = new TranslateTransform();
+        var cursor = new System.Windows.Shapes.Ellipse
+        {
+            Width = 22, Height = 22, Fill = Brushes.White, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            RenderTransform = offset, Visibility = Visibility.Hidden,
+        };
+        image.MouseLeave += (_, _) => ClearMouse();
         image.MouseLeftButtonUp += (_, _) => view.Release(2);
-        Deactivated += (_, _) => view.SetPointer(2, null);
+        Deactivated += (_, _) => ClearMouse();
         image.MouseMove += (_, e) => PointMouse(e.GetPosition(image));
         image.MouseLeftButtonDown += (_, e) =>
         {
             PointMouse(e.GetPosition(image));
             view.Press(2);
         };
-        void PointMouse(Point p) => view.SetPointer(2, new Vector2((float)(p.X / image.ActualWidth), 1 - (float)(p.Y / image.ActualHeight)));
-        panel.Children.Add(image);
+        void ClearMouse()
+        {
+            cursor.Visibility = Visibility.Hidden;
+            view.SetPointer(2, null);
+        }
+        void PointMouse(Point p)
+        {
+            offset.X = p.X - 11;
+            offset.Y = p.Y - 11;
+            cursor.Visibility = Visibility.Visible;
+            view.SetPointer(2, new Vector2((float)p.X / KeyboardView.Width, 1 - (float)p.Y / KeyboardView.Height));
+        }
+        var surface = new Grid { Width = KeyboardView.Width, Height = KeyboardView.Height, ClipToBounds = true };
+        surface.Children.Add(image);
+        surface.Children.Add(cursor);
+        panel.Children.Add(new Viewbox { Child = surface });
         Content = panel;
         PreviewKeyDown += HandleKey;
         PreviewKeyUp += HandleKey;
@@ -137,22 +184,12 @@ internal sealed class MainWindow : Window
                 if (RimeKeys.IsPrintableAscii(c)) controller.HandleKey(c, mask);
             e.Handled = true;
         };
-        _timer.Tick += (_, _) => Tick();
         Closing += (_, e) => { e.Cancel = true; Hide(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
-        Closed += (_, _) => _timer.Stop();
-        Tick();
-        _timer.Start();
     }
 
-    private void Tick()
+    internal void UpdateStatus()
     {
-        if (_activation.WaitOne(0)) ShowDesktop();
-        _controller.Tick();
-        bool wasReady = _overlay.Ready;
-        _overlay.Tick();
-        _view.RepeatBackspace();
-        if (_view.Render() || !wasReady && _overlay.Ready) _overlay.Submit();
         if (_status.Text != _overlay.Status)
         {
             _status.ToolTip = _status.Text = _overlay.Status;
@@ -160,11 +197,7 @@ internal sealed class MainWindow : Window
             _indicator.Fill = _overlay.Ready ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
         }
         string label = _overlay.IsVisible ? "Hide overlay" : "Show overlay";
-        if (_toggle.Content as string != label)
-        {
-            _toggle.Content = label;
-            _timer.Interval = TimeSpan.FromSeconds(1.0 / (_overlay.IsVisible ? 90 : 30));
-        }
+        if (_toggle.Content as string != label) _toggle.Content = label;
     }
 
     private static int ModifierMask()

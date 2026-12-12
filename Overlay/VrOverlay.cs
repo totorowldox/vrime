@@ -24,7 +24,20 @@ namespace Vrime.Overlay
         private static readonly string[] HandPaths = { "/user/hand/left", "/user/hand/right" };
         private static readonly Color[] CursorColors = { Color.FromRgb(0x4d, 0xd0, 0xe1), Color.FromRgb(0xff, 0xa7, 0x26) };
 
-        private readonly KeyboardView _view;
+        private readonly VrimeController _controller;
+        private KeyboardView _view;
+        internal KeyboardView View
+        {
+            get
+            {
+                if (_view == null)
+                {
+                    _view = new KeyboardView(_controller);
+                    _view.HideRequested += Hide;
+                }
+                return _view;
+            }
+        }
         private Process _server;
         private long _nextProbe;
         private bool _waitingForExit;
@@ -52,11 +65,10 @@ namespace Vrime.Overlay
         public bool IsVisible { get; private set; }
         public string Status { get; private set; } = "SteamVR not started";
 
-        internal VrOverlay(KeyboardView view, Placement placement)
+        internal VrOverlay(VrimeController controller)
         {
-            _view = view;
-            _placement = placement;
-            _view.HideRequested += Hide;
+            _controller = controller;
+            _placement = controller.Current.Overlay;
         }
 
         private void TryConnect()
@@ -115,7 +127,7 @@ namespace Vrime.Overlay
 
         public void Dispose()
         {
-            _view.HideRequested -= Hide;
+            if (_view != null) _view.HideRequested -= Hide;
             if (_ready) ReleaseSession(!_server.HasExited);
             _server?.Dispose();
         }
@@ -129,7 +141,7 @@ namespace Vrime.Overlay
             Array.Clear(_clickWasDown);
             for (int hand = 0; hand < _cursors.Length; hand++)
             {
-                _view.SetPointer(hand, null);
+                _view?.SetPointer(hand, null);
                 if (serverAlive && _cursors[hand] != 0) OpenVR.Overlay.DestroyOverlay(_cursors[hand]);
                 _cursors[hand] = 0;
             }
@@ -185,6 +197,8 @@ namespace Vrime.Overlay
         public void Show()
         {
             if (!_ready) return;
+            View.Render();
+            Submit();
             PlaceInFrontOfHead();
             OpenVR.Overlay.ShowOverlay(_overlay);
             IsVisible = true;
@@ -197,7 +211,7 @@ namespace Vrime.Overlay
             IsVisible = false;
             for (var hand = 0; hand < _hands.Length; hand++)
             {
-                _view.SetPointer(hand, null);
+                _view?.SetPointer(hand, null);
                 PlaceCursor(hand, null);
             }
         }
@@ -292,7 +306,7 @@ namespace Vrime.Overlay
         public void Submit()
         {
             if (!_ready) return;
-            var texture = _texture.Upload(_view.Texture);
+            var texture = _texture.Upload(View.Texture);
             var error = OpenVR.Overlay.SetOverlayTexture(_overlay, ref texture);
             if (error != EVROverlayError.None) Status = $"SetOverlayTexture failed: {error}";
         }

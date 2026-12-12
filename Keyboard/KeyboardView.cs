@@ -41,7 +41,30 @@ public sealed class KeyboardView
     private double _caretX;
 
     private sealed record Button(Rect Bounds, FormattedText Label, Action Press, KeyDef Key = null,
-        FormattedText Alternate = null, bool Highlight = false);
+        FormattedText Alternate = null, bool Highlight = false)
+    {
+        private DrawingGroup _normalDrawing, _alternateDrawing;
+
+        public void DrawLabel(DrawingContext dc, bool alternate)
+        {
+            var text = alternate ? Alternate : Label;
+            var origin = new Point(Bounds.X + (Bounds.Width - text.Width) / 2, Bounds.Y + (Bounds.Height - text.Height) / 2);
+            if (Key == null)
+            {
+                dc.DrawText(text, origin);
+                return;
+            }
+            // Fixed labels reuse glyph runs across hover, press and composition changes.
+            ref var drawing = ref (alternate ? ref _alternateDrawing : ref _normalDrawing);
+            if (drawing == null)
+            {
+                drawing = new DrawingGroup();
+                using (var context = drawing.Open()) context.DrawText(text, origin);
+                drawing.Freeze();
+            }
+            dc.DrawDrawing(drawing);
+        }
+    }
 
     private readonly List<Button> _buttons = new();
     private readonly int _fixedCount;
@@ -51,7 +74,10 @@ public sealed class KeyboardView
     private int _backspacePointer = -1;
     private long _nextRepeat;
     private readonly VrimeController _controller;
-    private readonly DrawingVisual _visual = new();
+    private readonly DrawingGroup _drawing = new();
+    private DrawingVisual _visual;
+    private RenderTargetBitmap _texture;
+    private bool _textureDirty = true;
     private bool _shift, _caps, _canSend, _dirty = true;
     private int _revision = -1;
     private FormattedText _counter, _preedit, _status;
@@ -65,7 +91,27 @@ public sealed class KeyboardView
     private readonly RectangleGeometry _messageClip = new();
     private Rect _messageCaret;
     private double _scroll;
-    public RenderTargetBitmap Texture { get; } = new(Width, Height, 96, 96, PixelFormats.Pbgra32);
+    internal DrawingImage DesktopImage => new(_drawing);
+
+    public RenderTargetBitmap Texture
+    {
+        get
+        {
+            if (_texture == null)
+            {
+                _texture = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32);
+                _visual = new DrawingVisual();
+                using var context = _visual.RenderOpen();
+                context.DrawDrawing(_drawing);
+            }
+            if (_textureDirty)
+            {
+                _texture.Render(_visual);
+                _textureDirty = false;
+            }
+            return _texture;
+        }
+    }
     public event Action HideRequested;
 
     private static FormattedText Text(string label, int size, Brush brush = null) =>
@@ -116,8 +162,9 @@ public sealed class KeyboardView
         if (_points[id] == next) return;
         _points[id] = next;
         var hit = Hit(next);
-        if (hit != _hover[id]) Release(id);
-        if (id == 2 || hit != _hover[id]) _dirty = true;
+        if (ReferenceEquals(hit, _hover[id])) return;
+        Release(id);
+        _dirty = true;
         _hover[id] = hit;
     }
 
@@ -271,7 +318,7 @@ public sealed class KeyboardView
         if (!_dirty && _canSend == _controller.CanSend) return false;
         _dirty = false;
         _canSend = _controller.CanSend;
-        using (var dc = _visual.RenderOpen())
+        using (var dc = _drawing.Open())
         {
             dc.DrawRectangle(Background, null, new Rect(0, 0, Width, Height));
             dc.DrawRectangle(_messageBrush, null, _messageClip.Rect);
@@ -296,9 +343,8 @@ public sealed class KeyboardView
                 var underline = new Rect(press.Bounds.Left + Corner, press.Bounds.Bottom - 4, press.Bounds.Width - 2 * Corner, 4);
                 dc.DrawRoundedRectangle(Preedit, null, underline, 2, 2);
             }
-            if (_points[2] is { } mouse) dc.DrawEllipse(Brushes.White, null, mouse, 11, 11);
         }
-        Texture.Render(_visual);
+        _textureDirty = true;
         return true;
     }
 
@@ -331,8 +377,7 @@ public sealed class KeyboardView
             KeyKind.AsciiToggle => _controller.Engine.Snapshot.IsAsciiMode,
             _ => false,
         };
-        var label = alternate ? button.Alternate : button.Label;
-        dc.DrawText(label, new Point(rect.X + (rect.Width - label.Width) / 2, rect.Y + (rect.Height - label.Height) / 2));
+        button.DrawLabel(dc, alternate);
         if (button.Key?.Char is 'f' or 'j')
             dc.DrawRoundedRectangle(Dim, null, new Rect(rect.X + rect.Width / 2 - 10, rect.Bottom - 11, 20, 3), 1.5, 1.5);
     }

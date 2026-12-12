@@ -144,9 +144,9 @@ as a GitHub Release. Only push a version tag when you intend to publish.
 
 ## Implementation
 
-- **Overlay.** WPF draws the keyboard into a 1280×640 bitmap on demand. The desktop window
-  displays that bitmap directly. On the dispatcher thread, vrime copies changed frames into
-  a Direct3D 11 texture on the headset adapter and submits it with `SetOverlayTexture`.
+- **Overlay.** The desktop displays the WPF keyboard drawing directly. For a visible VR
+  overlay, vrime rasterizes changed frames at 1280×640 on the dispatcher thread, copies them
+  into a Direct3D 11 texture on the headset adapter and submits it with `SetOverlayTexture`.
   Controller cursors are separate overlays, so moving them within a key needs no redraw.
 - **Text.** WPF uses installed Windows fonts, starting with Segoe UI and Microsoft YaHei UI.
 
