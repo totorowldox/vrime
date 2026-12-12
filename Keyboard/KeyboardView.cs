@@ -29,6 +29,11 @@ public sealed class KeyboardView
         Accent = Solid(0x3b6fd8), Disabled = Solid(0x26272c), Foreground = Solid(0xe8e8ec), Dim = Solid(0x9a9ca6),
         Preedit = Solid(0x8fb4ff), Warning = Solid(0xff6b6b);
 
+    private const int PressDurationMs = 120;
+    private static readonly RectangleGeometry PreeditClip = new(new Rect(Margin, 76, Width - 2 * Margin, 48));
+    private readonly List<(Rect Bounds, long Until)> _presses = new(3);
+    private double _caretX;
+
     private sealed record Button(Rect Bounds, FormattedText Label, Action Press, KeyDef Key = null,
         FormattedText Alternate = null, bool Highlight = false);
 
@@ -97,6 +102,7 @@ public sealed class KeyboardView
     public bool Press(int id)
     {
         if (_hover[id] is not { } button) return false;
+        _presses.Add((button.Bounds, Environment.TickCount64 + PressDurationMs));
         button.Press();
         _dirty = true;
         return true;
@@ -130,15 +136,16 @@ public sealed class KeyboardView
         var snap = engine.Snapshot;
         _message = Text(_controller.Message, 34);
         _message.MaxTextWidth = 1098;
-        _message.MaxTextHeight = 104;
+        _message.MaxTextHeight = snap.Preedit.Length == 0 ? 104 : 60;
         int length = _controller.MessageLength;
         _counter = Text($"{length}/{OscChatbox.MaxLength}", 24, length > OscChatbox.MaxLength ? Warning : Dim);
         _status = Text(engine.State == RimeEngineState.Ready ? $"{snap.SchemaName}   {_controller.OutputStatus}"
             : $"Rime: {engine.State}   {engine.Error ?? engine.LastNotification}", 20, Dim);
         _preedit = Text(snap.Preedit, 30, Preedit);
-        _preedit.MaxTextWidth = 1124;
-        _preedit.MaxLineCount = 1;
-        double x = Margin + (snap.Preedit.Length == 0 ? 0 : _preedit.Width + 12);
+        _caretX = snap.CaretIndex == snap.Preedit.Length
+            ? _preedit.WidthIncludingTrailingWhitespace
+            : Text(snap.Preedit[..snap.CaretIndex], 30).WidthIncludingTrailingWhitespace;
+        double x = Margin;
         _buttons.RemoveRange(_fixedCount, _buttons.Count - _fixedCount);
         for (int i = 0; i < Math.Min(10, snap.Candidates.Count); i++)
         {
@@ -167,6 +174,12 @@ public sealed class KeyboardView
             RefreshContent();
             _dirty = true;
         }
+        long now = Environment.TickCount64;
+        while (_presses.Count > 0 && _presses[0].Until <= now)
+        {
+            _presses.RemoveAt(0);
+            _dirty = true;
+        }
         if (!_dirty && _canSend == _controller.CanSend) return false;
         _dirty = false;
         _canSend = _controller.CanSend;
@@ -175,9 +188,24 @@ public sealed class KeyboardView
             dc.DrawRectangle(Background, null, new Rect(0, 0, Width, Height));
             dc.DrawText(_message, new Point(Margin, Margin));
             dc.DrawText(_counter, new Point(Width - Margin - _counter.Width, Margin));
-            dc.DrawText(_preedit, new Point(Margin, 156 - _preedit.Height / 2));
+            if (_preedit.Text.Length > 0)
+            {
+                // Scroll only the composition, keeping the caret visible and candidate targets fixed.
+                double left = Math.Min(Margin, Width - Margin - 2 - _caretX);
+                dc.PushClip(PreeditClip);
+                dc.DrawText(_preedit, new Point(left, 100 - _preedit.Height / 2));
+                dc.DrawRectangle(Preedit, null, new Rect(left + _caretX, 84, 2, 32));
+                dc.Pop();
+            }
             dc.DrawText(_status, new Point(Margin, 609 - _status.Height / 2));
             foreach (var button in _buttons) DrawButton(dc, button);
+            foreach (var press in _presses)
+            {
+                dc.PushOpacity(0.35);
+                dc.DrawRectangle(Preedit, null, press.Bounds);
+                dc.Pop();
+                dc.DrawRectangle(Preedit, null, new Rect(press.Bounds.Left, press.Bounds.Bottom - 4, press.Bounds.Width, 4));
+            }
             if (_points[2] is { } mouse) dc.DrawEllipse(Brushes.White, null, mouse, 11, 11);
         }
         Texture.Render(_visual);
