@@ -1,136 +1,120 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Numerics;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using Rect = System.Drawing.RectangleF;
+using Vortice.DirectWrite;
+using Vortice.Mathematics;
+using Vrime.Overlay;
 using Vrime.Output;
 using Vrime.Rime;
 
 namespace Vrime.Keyboard;
 
-public sealed class KeyboardView
+public sealed class KeyboardView : IDisposable
 {
     public const int Width = 1280, Height = 640;
-    private const double Margin = 16, Gap = 6;
-    private const double Corner = 6;
-    private static readonly Typeface Font = new(new FontFamily(
-        "Segoe UI, Microsoft YaHei UI, Microsoft JhengHei UI, Yu Gothic UI, Segoe UI Symbol, Segoe UI Emoji"),
-        FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+    private const float Margin = 16, Gap = 6, Corner = 6;
+    private static Color4 Solid(uint rgb, float alpha = 1) =>
+        new((rgb >> 16) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, alpha);
 
-    private static Brush Solid(uint rgb)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-        brush.Freeze();
-        return brush;
-    }
-
-    private static readonly Brush Background = Solid(0x1e1f24), Normal = Solid(0x33353c), Special = Solid(0x2a2c33),
+    private static readonly Color4 Background = Solid(0x1e1f24), Normal = Solid(0x33353c), Special = Solid(0x2a2c33),
         Accent = Solid(0x3b6fd8), Disabled = Solid(0x26272c), Foreground = Solid(0xe8e8ec), Dim = Solid(0x9a9ca6),
         Preedit = Solid(0x8fb4ff), Warning = Solid(0xff6b6b);
 
     private const int PressDurationMs = 120;
-    private const double ClipboardWidth = 120;
-    private const double ClipboardLeft = Width - Margin - 2 * ClipboardWidth - Gap;
-    private const double TextWidth = ClipboardLeft - Gap - Margin;
-    private static readonly RectangleGeometry PreeditClip = new(new Rect(Margin, 76, TextWidth, 48));
+    private const float ClipboardWidth = 120, ClipboardLeft = Width - Margin - 2 * ClipboardWidth - Gap;
+    private const float TextWidth = ClipboardLeft - Gap - Margin;
+    private static readonly Rect PreeditClip = new(Margin, 76, TextWidth, 48);
     private readonly List<(Rect Bounds, long Until)> _presses = new(3);
-    private double _caretX;
+    private float _caretX;
 
-    private sealed record Button(Rect Bounds, FormattedText Label, Action Press, KeyDef Key = null,
-        FormattedText Alternate = null, bool Highlight = false)
+    private sealed record Button(Rect Bounds, IDWriteTextLayout Label, Action Press, KeyDef Key = null,
+        IDWriteTextLayout Alternate = null, bool Highlight = false) : IDisposable
     {
-        private DrawingGroup _normalDrawing, _alternateDrawing;
-
-        public void DrawLabel(DrawingContext dc, bool alternate)
+        public void Dispose()
         {
-            var text = alternate ? Alternate : Label;
-            var origin = new Point(Bounds.X + (Bounds.Width - text.Width) / 2, Bounds.Y + (Bounds.Height - text.Height) / 2);
-            if (Key == null)
-            {
-                dc.DrawText(text, origin);
-                return;
-            }
-            // Fixed labels reuse glyph runs across hover, press and composition changes.
-            ref var drawing = ref (alternate ? ref _alternateDrawing : ref _normalDrawing);
-            if (drawing == null)
-            {
-                drawing = new DrawingGroup();
-                using (var context = drawing.Open()) context.DrawText(text, origin);
-                drawing.Freeze();
-            }
-            dc.DrawDrawing(drawing);
+            Label.Dispose();
+            Alternate?.Dispose();
         }
     }
 
     private readonly List<Button> _buttons = new();
     private readonly int _fixedCount;
-    private readonly Point?[] _points = new Point?[3];
+    private readonly Vector2?[] _points = new Vector2?[3];
     private readonly Button[] _hover = new Button[3];
     private const int RepeatDelayMs = 450, RepeatIntervalMs = 75;
     private int _backspacePointer = -1;
     private long _nextRepeat;
     private readonly VrimeController _controller;
-    private readonly DrawingGroup _drawing = new();
-    private DrawingVisual _visual;
-    private RenderTargetBitmap _texture;
-    private bool _textureDirty = true;
+    private readonly IDWriteFactory _write = DWrite.DWriteCreateFactory<IDWriteFactory>();
+    private readonly Dictionary<int, IDWriteTextFormat> _formats = new();
+    private OverlayTexture _target;
+    private int _adapter = -1;
+    private nint _desktop;
     private bool _shift, _caps, _canSend, _dirty = true;
     private int _revision = -1;
-    private FormattedText _counter, _preedit, _status;
-    private readonly Run _message = new();
-    private readonly TextBlock _editor = new()
-    {
-        FontFamily = Font.FontFamily, FontSize = 34, Foreground = Foreground,
-        TextWrapping = TextWrapping.Wrap, LineHeight = 50, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-    };
-    private readonly VisualBrush _messageBrush;
-    private readonly RectangleGeometry _messageClip = new();
-    private Rect _messageCaret;
-    private double _scroll;
-    internal DrawingImage DesktopImage => new(_drawing);
+    private IDWriteTextLayout _counter, _preedit, _status, _message;
+    private string _messageText;
+    private Rect _messageClip, _messageCaret;
+    private float _scroll;
 
-    public RenderTargetBitmap Texture
+    internal Valve.VR.Texture_t Texture => _target.Handle;
+
+    internal void SetAdapter(int adapter)
     {
-        get
-        {
-            if (_texture == null)
-            {
-                _texture = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32);
-                _visual = new DrawingVisual();
-                using var context = _visual.RenderOpen();
-                context.DrawDrawing(_drawing);
-            }
-            if (_textureDirty)
-            {
-                _texture.Render(_visual);
-                _textureDirty = false;
-            }
-            return _texture;
-        }
+        if (_adapter == adapter) return;
+        _target?.Dispose();
+        _target = null;
+        _adapter = adapter;
+        _dirty = true;
     }
+
+    internal void AttachDesktop(nint hwnd)
+    {
+        _desktop = hwnd;
+        _target?.Attach(hwnd);
+        _dirty = true;
+    }
+
+    public void Dispose()
+    {
+        _target?.Dispose();
+        _target = null;
+        foreach (var button in _buttons) button.Dispose();
+        _message?.Dispose();
+        _counter?.Dispose();
+        _preedit?.Dispose();
+        _status?.Dispose();
+        foreach (var format in _formats.Values) format.Dispose();
+        _write.Dispose();
+    }
+
     public event Action HideRequested;
 
-    private static FormattedText Text(string label, int size, Brush brush = null) =>
-        new(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Font, size, brush ?? Foreground, 1);
+    private IDWriteTextLayout Text(string label, int size, float width = 0)
+    {
+        if (!_formats.TryGetValue(size, out var format))
+        {
+            format = _write.CreateTextFormat("Segoe UI", size);
+            _formats.Add(size, format);
+        }
+        var layout = _write.CreateTextLayout(label, format, width == 0 ? Width : width, 1000000);
+        if (width == 0) layout.WordWrapping = WordWrapping.NoWrap;
+        else layout.SetLineSpacing(LineSpacingMethod.Uniform, 50, 37);
+        return layout;
+    }
 
     public KeyboardView(VrimeController controller)
     {
         _controller = controller;
-        _editor.Inlines.Add(_message);
-        _messageBrush = new VisualBrush(_editor) { AutoLayoutContent = false, Stretch = Stretch.None,
-            AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute };
-        double unit = (Width - 2 * Margin + Gap) / KeyboardLayout.RowUnits;
-        double y = 192;
+        float unit = (Width - 2 * Margin + Gap) / KeyboardLayout.RowUnits;
+        float y = 192;
         foreach (var row in KeyboardLayout.Rows)
         {
-            double x = Margin;
+            float x = Margin;
             foreach (var key in row)
             {
-                var rect = new Rect(x, y, key.Width * unit - Gap, 74.4);
+                var rect = new Rect(x, y, key.Width * unit - Gap, 74.4f);
                 var label = key.Kind == KeyKind.Char ? Text(key.Char.ToString(), 34) : Text(key.Label, 28);
                 var alternate = key.Kind switch
                 {
@@ -141,13 +125,13 @@ public sealed class KeyboardView
                 _buttons.Add(new Button(rect, label, () => OnKey(key), key, alternate));
                 x += key.Width * unit;
             }
-            y += 74.4 + Gap;
+            y += 74.4f + Gap;
         }
-        void AddClipboardButton(KeyKind kind, string label, double x)
+        void AddClipboardButton(KeyKind kind, string label, float x)
         {
             var key = new KeyDef { Kind = kind, Label = label };
             _buttons.Add(new Button(new Rect(x, 56, ClipboardWidth, 64), Text(label, 28),
-                () => OnKey(key), key, Text(label, 28, Dim)));
+                () => OnKey(key), key));
         }
         AddClipboardButton(KeyKind.Copy, "复制", ClipboardLeft);
         AddClipboardButton(KeyKind.Paste, "粘贴", ClipboardLeft + ClipboardWidth + Gap);
@@ -158,7 +142,7 @@ public sealed class KeyboardView
 
     public void SetPointer(int id, Vector2? uv)
     {
-        Point? next = uv is { } p ? new Point(p.X * Width, (1 - p.Y) * Height) : null;
+        Vector2? next = uv is { } p ? new Vector2(p.X * Width, (1 - p.Y) * Height) : null;
         if (_points[id] == next) return;
         _points[id] = next;
         var hit = Hit(next);
@@ -175,22 +159,20 @@ public sealed class KeyboardView
         _ => false,
     };
 
-    private Button Hit(Point? point)
+    private Button Hit(Vector2? point)
     {
         if (point is { } p)
             foreach (var button in _buttons)
-                if (button.Bounds.Contains(p) && !IsDisabled(button)) return button;
+                if (button.Bounds.Contains(p.X, p.Y) && !IsDisabled(button)) return button;
         return null;
     }
 
     public bool Press(int id)
     {
-        if (_points[id] is { } point && _messageClip.Rect.Contains(point) && !_controller.Engine.Snapshot.IsComposing)
+        if (_points[id] is { } point && _messageClip.Contains(point.X, point.Y) && !_controller.Engine.Snapshot.IsComposing)
         {
-            var local = new Point(point.X - Margin, point.Y - Margin + _scroll);
-            var position = _editor.GetPositionFromPoint(local, true);
-            if (position == null) return false;
-            _controller.PlaceCaret(_message.ContentStart.GetOffsetToPosition(position));
+            var hit = _message.HitTestPoint(point.X - Margin, point.Y - Margin + _scroll, out var trailing, out _);
+            _controller.PlaceCaret((int)(hit.TextPosition + (trailing ? hit.Length : 0)));
             return true;
         }
         if (_hover[id] is not { } button || IsDisabled(button)) return false;
@@ -252,19 +234,18 @@ public sealed class KeyboardView
 
     private void LayoutMessage(bool composing)
     {
-        // Use the same WPF layout for wrapping, pointer hits and caret coordinates.
-        if (_message.Text != _controller.Message) _message.Text = _controller.Message;
-        _editor.Measure(new Size(TextWidth - 2, double.PositiveInfinity));
-        _editor.Arrange(new Rect(0, 0, TextWidth - 2, _editor.DesiredSize.Height));
-        _editor.UpdateLayout();
-        var position = _message.ContentStart.GetPositionAtOffset(_controller.Caret, LogicalDirection.Forward);
-        var caret = position.GetCharacterRect(LogicalDirection.Forward);
-        double height = composing ? 50 : 100;
-        _scroll = Math.Clamp(_scroll, Math.Max(0, caret.Top + 50 - height), Math.Max(0, caret.Top));
-        _scroll = Math.Min(_scroll, Math.Max(0, _editor.ActualHeight - height));
-        _messageClip.Rect = new Rect(Margin, Margin, TextWidth, height);
-        _messageBrush.Viewbox = new Rect(0, _scroll, TextWidth, height);
-        _messageCaret = new Rect(Margin + caret.X, Margin + caret.Top - _scroll + 6, 2, 38);
+        if (_messageText != _controller.Message)
+        {
+            _message?.Dispose();
+            _messageText = _controller.Message;
+            _message = Text(_messageText, 34, TextWidth - 2);
+        }
+        _message.HitTestTextPosition((uint)_controller.Caret, false, out var caret);
+        float height = composing ? 50 : 100;
+        _scroll = Math.Clamp(_scroll, Math.Max(0, caret.Y + 50 - height), Math.Max(0, caret.Y));
+        _scroll = Math.Min(_scroll, Math.Max(0, _message.Metrics.Height - height));
+        _messageClip = new Rect(Margin, Margin, TextWidth, height);
+        _messageCaret = new Rect(Margin + caret.X, Margin + caret.Y - _scroll + 6, 2, 38);
     }
 
     private void RefreshContent()
@@ -273,22 +254,25 @@ public sealed class KeyboardView
         var snap = engine.Snapshot;
         LayoutMessage(snap.Preedit.Length != 0);
         int length = _controller.MessageLength;
-        _counter = Text($"{length}/{OscChatbox.MaxLength}", 24, length > OscChatbox.MaxLength ? Warning : Dim);
+        _counter?.Dispose();
+        _status?.Dispose();
+        _preedit?.Dispose();
+        _counter = Text($"{length}/{OscChatbox.MaxLength}", 24);
         _status = Text(engine.State == RimeEngineState.Ready ? $"{snap.SchemaName}   {_controller.OutputStatus}"
-            : $"Rime: {engine.State}   {engine.Error ?? engine.LastNotification}", 20, Dim);
-        _preedit = Text(snap.Preedit, 30, Preedit);
-        _caretX = snap.CaretIndex == snap.Preedit.Length
-            ? _preedit.WidthIncludingTrailingWhitespace
-            : Text(snap.Preedit[..snap.CaretIndex], 30).WidthIncludingTrailingWhitespace;
-        double x = Margin;
+            : $"Rime: {engine.State}   {engine.Error ?? engine.LastNotification}", 20);
+        _preedit = Text(snap.Preedit, 30);
+        _preedit.HitTestTextPosition((uint)snap.CaretIndex, false, out var caret);
+        _caretX = caret.X;
+        float x = Margin;
+        for (int i = _fixedCount; i < _buttons.Count; i++) _buttons[i].Dispose();
         _buttons.RemoveRange(_fixedCount, _buttons.Count - _fixedCount);
         for (int i = 0; i < Math.Min(10, snap.Candidates.Count); i++)
         {
             int index = i;
             var c = snap.Candidates[i];
             var label = Text(string.IsNullOrEmpty(c.Comment) ? $"{c.Label}. {c.Text}" : $"{c.Label}. {c.Text} {c.Comment}", 30);
-            double width = label.Width + 24;
-            if (x + width > 1140) continue;
+            float width = label.Metrics.Width + 24;
+            if (x + width > 1140) { label.Dispose(); continue; }
             _buttons.Add(new Button(new Rect(x, 126, width, 60), label, () => _controller.SelectCandidate(index),
                 Highlight: i == snap.HighlightedIndex));
             x += width + Gap;
@@ -318,37 +302,40 @@ public sealed class KeyboardView
         if (!_dirty && _canSend == _controller.CanSend) return false;
         _dirty = false;
         _canSend = _controller.CanSend;
-        using (var dc = _drawing.Open())
+        if (_target == null)
         {
-            dc.DrawRectangle(Background, null, new Rect(0, 0, Width, Height));
-            dc.DrawRectangle(_messageBrush, null, _messageClip.Rect);
-            if (!_controller.Engine.Snapshot.IsComposing) dc.DrawRectangle(Preedit, null, _messageCaret);
-            dc.DrawText(_counter, new Point(Width - Margin - _counter.Width, Margin));
-            if (_preedit.Text.Length > 0)
-            {
-                // Scroll only the composition, keeping the caret visible and candidate targets fixed.
-                double left = Math.Min(Margin, Margin + TextWidth - 2 - _caretX);
-                dc.PushClip(PreeditClip);
-                dc.DrawText(_preedit, new Point(left, 100 - _preedit.Height / 2));
-                dc.DrawRectangle(Preedit, null, new Rect(left + _caretX, 84, 2, 32));
-                dc.Pop();
-            }
-            dc.DrawText(_status, new Point(Margin, 609 - _status.Height / 2));
-            foreach (var button in _buttons) DrawButton(dc, button);
-            foreach (var press in _presses)
-            {
-                dc.PushOpacity(0.35);
-                dc.DrawRoundedRectangle(Preedit, null, press.Bounds, Corner, Corner);
-                dc.Pop();
-                var underline = new Rect(press.Bounds.Left + Corner, press.Bounds.Bottom - 4, press.Bounds.Width - 2 * Corner, 4);
-                dc.DrawRoundedRectangle(Preedit, null, underline, 2, 2);
-            }
+            _target = new OverlayTexture(_adapter);
+            if (_desktop != 0) _target.Attach(_desktop);
         }
-        _textureDirty = true;
+        var dc = _target;
+        dc.Begin(Background);
+        dc.Clip(_messageClip);
+        dc.Text(_message, Margin, Margin - _scroll, Foreground);
+        dc.PopClip();
+        if (!_controller.Engine.Snapshot.IsComposing) dc.Fill(_messageCaret, Preedit);
+        dc.Text(_counter, Width - Margin - _counter.Metrics.Width, Margin,
+            _controller.MessageLength > OscChatbox.MaxLength ? Warning : Dim);
+        if (_controller.Engine.Snapshot.Preedit.Length > 0)
+        {
+            float left = Math.Min(Margin, Margin + TextWidth - 2 - _caretX);
+            dc.Clip(PreeditClip);
+            dc.Text(_preedit, left, 100 - _preedit.Metrics.Height / 2, Preedit);
+            dc.Fill(new Rect(left + _caretX, 84, 2, 32), Preedit);
+            dc.PopClip();
+        }
+        dc.Text(_status, Margin, 609 - _status.Metrics.Height / 2, Dim);
+        foreach (var button in _buttons) DrawButton(dc, button);
+        foreach (var press in _presses)
+        {
+            dc.Fill(press.Bounds, Solid(0x8fb4ff, 0.35f), Corner);
+            var underline = new Rect(press.Bounds.Left + Corner, press.Bounds.Bottom - 4, press.Bounds.Width - 2 * Corner, 4);
+            dc.Fill(underline, Preedit, 2);
+        }
+        dc.End();
         return true;
     }
 
-    private void DrawButton(DrawingContext dc, Button button)
+    private void DrawButton(OverlayTexture dc, Button button)
     {
         var rect = button.Bounds;
         var kind = button.Key?.Kind;
@@ -361,24 +348,24 @@ public sealed class KeyboardView
             KeyKind.CapsLock when _caps => Accent,
             _ => button.Highlight ? Accent : Special,
         };
-        dc.DrawRoundedRectangle(brush, null, rect, Corner, Corner);
+        dc.Fill(rect, brush, Corner);
         foreach (var hit in _hover)
         {
             if (!ReferenceEquals(hit, button)) continue;
-            dc.PushOpacity(0.18);
-            dc.DrawRoundedRectangle(Brushes.White, null, rect, Corner, Corner);
-            dc.Pop();
+            dc.Fill(rect, Solid(0xffffff, 0.18f), Corner);
             break;
         }
         bool alternate = kind switch
         {
             KeyKind.Char => UseAlternate(button.Key),
-            KeyKind.Copy or KeyKind.Paste => IsDisabled(button),
             KeyKind.AsciiToggle => _controller.Engine.Snapshot.IsAsciiMode,
             _ => false,
         };
-        button.DrawLabel(dc, alternate);
+        var label = alternate ? button.Alternate : button.Label;
+        var metrics = label.Metrics;
+        dc.Text(label, rect.X + (rect.Width - metrics.Width) / 2, rect.Y + (rect.Height - metrics.Height) / 2,
+            IsDisabled(button) ? Dim : Foreground);
         if (button.Key?.Char is 'f' or 'j')
-            dc.DrawRoundedRectangle(Dim, null, new Rect(rect.X + rect.Width / 2 - 10, rect.Bottom - 11, 20, 3), 1.5, 1.5);
+            dc.Fill(new Rect(rect.X + rect.Width / 2 - 10, rect.Bottom - 11, 20, 3), Dim, 1.5f);
     }
 }

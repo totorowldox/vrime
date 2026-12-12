@@ -1,5 +1,4 @@
 using System;
-using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Forms = System.Windows.Forms;
@@ -140,39 +139,9 @@ internal sealed class MainWindow : Window
         };
         DockPanel.SetDock(header, Dock.Top);
         panel.Children.Add(header);
-        var image = new Image { Source = view.DesktopImage, Stretch = Stretch.Uniform };
-        var offset = new TranslateTransform();
-        var cursor = new System.Windows.Shapes.Ellipse
-        {
-            Width = 22, Height = 22, Fill = Brushes.White, IsHitTestVisible = false,
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-            RenderTransform = offset, Visibility = Visibility.Hidden,
-        };
-        image.MouseLeave += (_, _) => ClearMouse();
-        image.MouseLeftButtonUp += (_, _) => view.Release(2);
-        Deactivated += (_, _) => ClearMouse();
-        image.MouseMove += (_, e) => PointMouse(e.GetPosition(image));
-        image.MouseLeftButtonDown += (_, e) =>
-        {
-            PointMouse(e.GetPosition(image));
-            view.Press(2);
-        };
-        void ClearMouse()
-        {
-            cursor.Visibility = Visibility.Hidden;
-            view.SetPointer(2, null);
-        }
-        void PointMouse(Point p)
-        {
-            offset.X = p.X - 11;
-            offset.Y = p.Y - 11;
-            cursor.Visibility = Visibility.Visible;
-            view.SetPointer(2, new Vector2((float)p.X / KeyboardView.Width, 1 - (float)p.Y / KeyboardView.Height));
-        }
-        var surface = new Grid { Width = KeyboardView.Width, Height = KeyboardView.Height, ClipToBounds = true };
-        surface.Children.Add(image);
-        surface.Children.Add(cursor);
-        panel.Children.Add(new Viewbox { Child = surface });
+        var surface = new DesktopSurface(view);
+        Deactivated += (_, _) => surface.ClearMouse();
+        panel.Children.Add(surface);
         Content = panel;
         PreviewKeyDown += HandleKey;
         PreviewKeyUp += HandleKey;

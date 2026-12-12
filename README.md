@@ -144,19 +144,19 @@ as a GitHub Release. Only push a version tag when you intend to publish.
 
 ## Implementation
 
-- **Overlay.** The desktop displays the WPF keyboard drawing directly. For a visible VR
-  overlay, vrime rasterizes changed frames at 1280×640 on the dispatcher thread, copies them
-  into a Direct3D 11 texture on the headset adapter and submits it with `SetOverlayTexture`.
+- **Overlay.** Direct2D draws the keyboard into a 1280×640 Direct3D 11 texture on the headset
+  adapter using [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) (MIT). SteamVR
+  receives that texture directly. The optional desktop window presents it through DXGI.
   Controller cursors are separate overlays, so moving them within a key needs no redraw.
-- **Text.** WPF uses installed Windows fonts, starting with Segoe UI and Microsoft YaHei UI.
+- **Text.** DirectWrite handles font fallback, wrapping, caret placement and hit testing.
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
 | `Rime/` | librime P/Invoke bindings, engine wrapper, Weasel lookup, config mirror, keysyms |
-| `Keyboard/` | Keyboard layout and the WPF bitmap view with pointer hit testing |
-| `Overlay/` | OpenVR overlay, controller input, placement |
+| `Keyboard/` | Keyboard layout, DirectWrite text and desktop surface |
+| `Overlay/` | DirectX rendering, OpenVR overlay, controller input, placement |
 | `Output/` | VRChat OSC chatbox sender |
 | `Program.cs` | Desktop mirror, mouse and physical keyboard input |
 | `SettingsWindow.cs`, `Settings.cs` | Desktop settings dialog, validation, and persistence |

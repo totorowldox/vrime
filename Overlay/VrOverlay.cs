@@ -33,6 +33,7 @@ namespace Vrime.Overlay
                 if (_view == null)
                 {
                     _view = new KeyboardView(_controller);
+                    _view.SetAdapter(_adapter);
                     _view.HideRequested += Hide;
                 }
                 return _view;
@@ -46,7 +47,7 @@ namespace Vrime.Overlay
         private ulong _overlay;
         private readonly ulong[] _cursors = new ulong[HandPaths.Length];
 
-        private OverlayTexture _texture;
+        private int _adapter = -1;
         public bool Ready => _ready;
 
         private ulong _pointerAction;
@@ -108,7 +109,8 @@ namespace Vrime.Overlay
             {
                 int adapter = -1;
                 OpenVR.System.GetDXGIOutputInfo(ref adapter);
-                _texture = new OverlayTexture(adapter);
+                _adapter = adapter;
+                _view?.SetAdapter(adapter);
                 CreateOverlays();
                 RegisterWithSteamVR();
                 InitInput();
@@ -129,6 +131,7 @@ namespace Vrime.Overlay
         {
             if (_view != null) _view.HideRequested -= Hide;
             if (_ready) ReleaseSession(!_server.HasExited);
+            _view?.Dispose();
             _server?.Dispose();
         }
 
@@ -148,8 +151,8 @@ namespace Vrime.Overlay
             if (serverAlive && _overlay != 0) OpenVR.Overlay.DestroyOverlay(_overlay);
             _overlay = 0;
             OpenVR.Shutdown();
-            _texture?.Dispose();
-            _texture = null;
+            _adapter = -1;
+            _view?.SetAdapter(-1);
             _nextProbe = Environment.TickCount64 + 3000;
             if (connected) ConnectionChanged?.Invoke();
         }
@@ -306,7 +309,7 @@ namespace Vrime.Overlay
         public void Submit()
         {
             if (!_ready) return;
-            var texture = _texture.Upload(View.Texture);
+            var texture = View.Texture;
             var error = OpenVR.Overlay.SetOverlayTexture(_overlay, ref texture);
             if (error != EVROverlayError.None) Status = $"SetOverlayTexture failed: {error}";
         }

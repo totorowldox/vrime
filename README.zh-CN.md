@@ -114,7 +114,7 @@ dotnet build -c Release
 
 ## 技术说明
 
-vrime 使用 WPF 和 Windows 系统字体，按需绘制 1280×640 键盘，通过 Direct3D 11 将纹理提交给 SteamVR，无需 Unity。左右手柄的光标使用独立的叠加层。
+vrime 通过 [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows)（MIT）使用 Direct2D 和 DirectWrite，将键盘直接绘制到 1280×640 的 Direct3D 11 纹理中并提交给 SteamVR。桌面键盘通过 DXGI 显示同一纹理，无需 Unity。左右手柄的光标使用独立的叠加层。
 
 - [OpenVR](https://github.com/ValveSoftware/openvr)：Valve Corporation，BSD 3-Clause，见 [许可证](OpenVR/LICENSE)。
 - [librime](https://github.com/rime/librime)：BSD 3-Clause，从本机小狼毫加载，不随程序分发。
