@@ -19,7 +19,7 @@
 ## Priority 2 — Improve typing in VR
 
 - [x] Repeat Backspace while held, with an initial delay to prevent accidental deletions.
-- [ ] Edit committed messages in place, including cursor positioning.
+- [x] Edit committed messages in place, including cursor positioning.
 - [ ] Select the active Rime schema from the keyboard.
 - [ ] Make key sounds and controller haptics configurable.
 - [x] Copy and paste text on explicit request.

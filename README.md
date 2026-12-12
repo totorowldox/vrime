@@ -48,9 +48,11 @@ The physical keyboard also goes through Rime, including any configured Shift-tap
 | --- | --- |
 | ⇧ | Shift the next character or Tab; tap again to cancel |
 | Caps | Toggle uppercase letters on the overlay keyboard; Shift reverses case |
+| ← / → | Move the message caret by one character. During composition, Rime handles navigation. |
+| Del | Delete the character after the caret. |
 | ⌫ | Delete once, or hold for 450 ms to repeat. Release or move off the key to stop. |
 | 复制 / Ctrl+C | Copy the committed message, excluding the current composition. |
-| 粘贴 / Ctrl+V | Append clipboard text without sending. Finish composing first. |
+| 粘贴 / Ctrl+V | Insert clipboard text at the caret without sending. Finish composing first. |
 | Tab | Send Tab to Rime (Shift + Tab for reverse navigation where supported) |
 | 中 / 英 | Switch between Chinese and ASCII input |
 | ◀ ▶ | Previous / next candidate page |
@@ -60,6 +62,10 @@ The physical keyboard also goes through Rime, including any configured Shift-tap
 
 Change controller bindings in SteamVR. The [default bindings](SteamVR/actions.json) cover
 Valve Index, Oculus Touch, and Vive controllers. Trigger presses also reach the VR app underneath.
+
+Tap the message to place the caret. New text and selected candidates go there. Long messages
+scroll to follow the caret. On a physical keyboard, Home and End jump to the start and end.
+Finish or cancel the current Rime composition before moving the message caret.
 
 Paste replaces line breaks and tabs with spaces. If the result would exceed the 144-character
 limit, vrime leaves your message unchanged. Clipboard text is read only when you paste.

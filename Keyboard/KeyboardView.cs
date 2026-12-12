@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Vrime.Output;
@@ -52,7 +54,17 @@ public sealed class KeyboardView
     private readonly DrawingVisual _visual = new();
     private bool _shift, _caps, _canSend, _dirty = true;
     private int _revision = -1;
-    private FormattedText _message, _counter, _preedit, _status;
+    private FormattedText _counter, _preedit, _status;
+    private readonly Run _message = new();
+    private readonly TextBlock _editor = new()
+    {
+        FontFamily = Font.FontFamily, FontSize = 34, Foreground = Foreground,
+        TextWrapping = TextWrapping.Wrap, LineHeight = 50, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+    };
+    private readonly VisualBrush _messageBrush;
+    private readonly RectangleGeometry _messageClip = new();
+    private Rect _messageCaret;
+    private double _scroll;
     public RenderTargetBitmap Texture { get; } = new(Width, Height, 96, 96, PixelFormats.Pbgra32);
     public event Action HideRequested;
 
@@ -62,6 +74,9 @@ public sealed class KeyboardView
     public KeyboardView(VrimeController controller)
     {
         _controller = controller;
+        _editor.Inlines.Add(_message);
+        _messageBrush = new VisualBrush(_editor) { AutoLayoutContent = false, Stretch = Stretch.None,
+            AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute };
         double unit = (Width - 2 * Margin + Gap) / KeyboardLayout.RowUnits;
         double y = 192;
         foreach (var row in KeyboardLayout.Rows)
@@ -90,6 +105,8 @@ public sealed class KeyboardView
         }
         AddClipboardButton(KeyKind.Copy, "复制", ClipboardLeft);
         AddClipboardButton(KeyKind.Paste, "粘贴", ClipboardLeft + ClipboardWidth + Gap);
+        _buttons.Add(new Button(new Rect(ClipboardLeft, 6, ClipboardWidth, 44), Text("Del", 24),
+            () => _controller.HandleKey(RimeKeys.Delete, 0)));
         _fixedCount = _buttons.Count;
     }
 
@@ -121,6 +138,14 @@ public sealed class KeyboardView
 
     public bool Press(int id)
     {
+        if (_points[id] is { } point && _messageClip.Rect.Contains(point) && !_controller.Engine.Snapshot.IsComposing)
+        {
+            var local = new Point(point.X - Margin, point.Y - Margin + _scroll);
+            var position = _editor.GetPositionFromPoint(local, true);
+            if (position == null) return false;
+            _controller.PlaceCaret(_message.ContentStart.GetOffsetToPosition(position));
+            return true;
+        }
         if (_hover[id] is not { } button || IsDisabled(button)) return false;
         if (button.Key?.Keysym == RimeKeys.BackSpace)
         {
@@ -141,7 +166,7 @@ public sealed class KeyboardView
     internal void RepeatBackspace()
     {
         if (_backspacePointer < 0) return;
-        if (_controller.MessageLength == 0 && !_controller.Engine.Snapshot.IsComposing)
+        if (_controller.Caret == 0 && !_controller.Engine.Snapshot.IsComposing)
         {
             _backspacePointer = -1;
             return;
@@ -178,13 +203,28 @@ public sealed class KeyboardView
         }
     }
 
+    private void LayoutMessage(bool composing)
+    {
+        // Use the same WPF layout for wrapping, pointer hits and caret coordinates.
+        if (_message.Text != _controller.Message) _message.Text = _controller.Message;
+        _editor.Measure(new Size(TextWidth - 2, double.PositiveInfinity));
+        _editor.Arrange(new Rect(0, 0, TextWidth - 2, _editor.DesiredSize.Height));
+        _editor.UpdateLayout();
+        var position = _message.ContentStart.GetPositionAtOffset(_controller.Caret, LogicalDirection.Forward);
+        var caret = position.GetCharacterRect(LogicalDirection.Forward);
+        double height = composing ? 50 : 100;
+        _scroll = Math.Clamp(_scroll, Math.Max(0, caret.Top + 50 - height), Math.Max(0, caret.Top));
+        _scroll = Math.Min(_scroll, Math.Max(0, _editor.ActualHeight - height));
+        _messageClip.Rect = new Rect(Margin, Margin, TextWidth, height);
+        _messageBrush.Viewbox = new Rect(0, _scroll, TextWidth, height);
+        _messageCaret = new Rect(Margin + caret.X, Margin + caret.Top - _scroll + 6, 2, 38);
+    }
+
     private void RefreshContent()
     {
         var engine = _controller.Engine;
         var snap = engine.Snapshot;
-        _message = Text(_controller.Message, 34);
-        _message.MaxTextWidth = TextWidth;
-        _message.MaxTextHeight = snap.Preedit.Length == 0 ? 104 : 60;
+        LayoutMessage(snap.Preedit.Length != 0);
         int length = _controller.MessageLength;
         _counter = Text($"{length}/{OscChatbox.MaxLength}", 24, length > OscChatbox.MaxLength ? Warning : Dim);
         _status = Text(engine.State == RimeEngineState.Ready ? $"{snap.SchemaName}   {_controller.OutputStatus}"
@@ -234,7 +274,8 @@ public sealed class KeyboardView
         using (var dc = _visual.RenderOpen())
         {
             dc.DrawRectangle(Background, null, new Rect(0, 0, Width, Height));
-            dc.DrawText(_message, new Point(Margin, Margin));
+            dc.DrawRectangle(_messageBrush, null, _messageClip.Rect);
+            if (!_controller.Engine.Snapshot.IsComposing) dc.DrawRectangle(Preedit, null, _messageCaret);
             dc.DrawText(_counter, new Point(Width - Margin - _counter.Width, Margin));
             if (_preedit.Text.Length > 0)
             {

@@ -1,5 +1,5 @@
 using System.IO;
-using System.Text;
+using System.Globalization;
 using System;
 using Vrime.Output;
 using Vrime.Rime;
@@ -17,11 +17,12 @@ namespace Vrime
     {
         internal Settings Current { get; private set; } = new();
 
-        private readonly StringBuilder _message = new StringBuilder();
+        private string _message = "";
+        internal int Caret { get; private set; }
         private OscChatbox _chatbox;
 
         public RimeEngine Engine { get; private set; }
-        public string Message => _message.ToString();
+        public string Message => _message;
         public int MessageLength => _message.Length;
         public string OutputStatus { get; private set; } = "";
         public bool CanSend => _message.Length is > 0 and <= OscChatbox.MaxLength && _chatbox?.CanSendNow == true;
@@ -102,16 +103,18 @@ namespace Vrime
         public void HandleKey(int keysym, int mask)
         {
             Revision++;
+            bool composing = Engine.Snapshot.IsComposing;
+            if (mask == 0 && !composing && EditMessage(keysym)) return;
             var handled = Engine.ProcessKey(keysym, mask, out var commit);
-            if (commit != null) _message.Append(commit);
+            if (commit != null) Insert(commit);
             if (handled || (mask & (RimeKeys.ReleaseMask | RimeKeys.ControlMask | RimeKeys.AltMask)) != 0) return;
 
-            // Rime passed the key through (no composition, ascii mode, or not ready yet):
-            // behave like a plain text field.
+            // Navigation during composition belongs to Rime even at a preedit boundary.
             switch (keysym)
             {
-                case RimeKeys.BackSpace:
-                    RemoveLastChar();
+                case RimeKeys.BackSpace when !composing:
+                case RimeKeys.Delete when !composing:
+                    EditMessage(keysym);
                     break;
                 case RimeKeys.Return:
                     SendMessageToChatbox();
@@ -120,7 +123,7 @@ namespace Vrime
                     ClearMessage();
                     break;
                 default:
-                    if (RimeKeys.IsPrintableAscii(keysym)) _message.Append((char)keysym);
+                    if (RimeKeys.IsPrintableAscii(keysym)) Insert(((char)keysym).ToString());
                     break;
             }
         }
@@ -130,7 +133,7 @@ namespace Vrime
         {
             Revision++;
             if (Engine.SelectCandidate(index, out var commit) && commit != null)
-                _message.Append(commit);
+                Insert(commit);
         }
 
         internal void CopyMessage()
@@ -175,7 +178,7 @@ namespace Vrime
                 OutputStatus = $"Paste would exceed {OscChatbox.MaxLength} characters";
                 return;
             }
-            _message.Append(text);
+            Insert(text);
             OutputStatus = "Text pasted";
         }
 
@@ -189,20 +192,20 @@ namespace Vrime
                 return;
             }
             if (_chatbox == null) return;
-            if (!_chatbox.Send(_message.ToString(), Current.Notify))
+            if (!_chatbox.Send(_message, Current.Notify))
             {
                 OutputStatus = "Throttled, try again in a moment";
                 return;
             }
             OutputStatus = $"Sent {_message.Length} chars";
-            _message.Clear();
+            ResetMessage();
         }
 
         public void ClearMessage()
         {
             Revision++;
             Engine.ClearComposition();
-            _message.Clear();
+            ResetMessage();
         }
 
         /// <summary>Switches between Chinese and ASCII input, like tapping Shift in Weasel.</summary>
@@ -212,12 +215,67 @@ namespace Vrime
             Engine.SetOption("ascii_mode", !Engine.Snapshot.IsAsciiMode);
         }
 
-        private void RemoveLastChar()
+        private void ResetMessage()
         {
-            var n = _message.Length;
-            if (n == 0) return;
-            var remove = n >= 2 && char.IsSurrogatePair(_message[^2], _message[^1]) ? 2 : 1;
-            _message.Length = n - remove;
+            _message = "";
+            Caret = 0;
+        }
+
+        private void Insert(string text)
+        {
+            _message = _message.Insert(Caret, text);
+            Caret = BoundaryAtOrAfter(Caret + text.Length);
+        }
+
+        internal void PlaceCaret(int index)
+        {
+            if (Engine.Snapshot.IsComposing) return;
+            Caret = BoundaryAtOrAfter(Math.Clamp(index, 0, _message.Length));
+            Revision++;
+        }
+
+        // Rime commits and clipboard text may join adjacent graphemes (combining marks, ZWJ).
+        private int BoundaryAtOrAfter(int index)
+        {
+            if (index == _message.Length) return index;
+            int offset = 0;
+            while (offset < index) offset += StringInfo.GetNextTextElementLength(_message, offset);
+            return offset;
+        }
+
+        private bool EditMessage(int key)
+        {
+            switch (key)
+            {
+                case RimeKeys.Home: Caret = 0; break;
+                case RimeKeys.End: Caret = _message.Length; break;
+                case RimeKeys.Left:
+                case RimeKeys.BackSpace:
+                    if (Caret == 0) break;
+                    int previous = 0;
+                    while (true)
+                    {
+                        int next = previous + StringInfo.GetNextTextElementLength(_message, previous);
+                        if (next >= Caret) break;
+                        previous = next;
+                    }
+                    if (key == RimeKeys.BackSpace) _message = _message.Remove(previous, Caret - previous);
+                    Caret = BoundaryAtOrAfter(previous);
+                    break;
+                case RimeKeys.Right:
+                case RimeKeys.Delete:
+                    if (Caret == _message.Length) break;
+                    int length = StringInfo.GetNextTextElementLength(_message, Caret);
+                    if (key == RimeKeys.Right) Caret += length;
+                    else
+                    {
+                        _message = _message.Remove(Caret, length);
+                        Caret = BoundaryAtOrAfter(Caret);
+                    }
+                    break;
+                default: return false;
+            }
+            return true;
         }
     }
 }
