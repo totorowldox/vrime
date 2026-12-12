@@ -5,6 +5,8 @@ using Vrime.Output;
 using Vrime.Rime;
 using System.Net.Sockets;
 using Vrime.Overlay;
+using System.Runtime.InteropServices;
+using System.Windows;
 
 namespace Vrime
 {
@@ -129,6 +131,52 @@ namespace Vrime
             Revision++;
             if (Engine.SelectCandidate(index, out var commit) && commit != null)
                 _message.Append(commit);
+        }
+
+        internal void CopyMessage()
+        {
+            Revision++;
+            if (_message.Length == 0)
+            {
+                OutputStatus = "Nothing to copy";
+                return;
+            }
+            try
+            {
+                Clipboard.SetText(Message);
+                OutputStatus = "Message copied";
+            }
+            catch (ExternalException) { OutputStatus = "Clipboard unavailable; try again"; }
+        }
+
+        internal void PasteMessage()
+        {
+            Revision++;
+            if (Engine.Snapshot.IsComposing)
+            {
+                OutputStatus = "Finish composing before pasting";
+                return;
+            }
+            string text;
+            try { text = Clipboard.GetText(); }
+            catch (ExternalException)
+            {
+                OutputStatus = "Clipboard unavailable; try again";
+                return;
+            }
+            if (text.Length == 0)
+            {
+                OutputStatus = "No text on clipboard";
+                return;
+            }
+            text = text.ReplaceLineEndings(" ").Replace('\t', ' ');
+            if (text.Length > OscChatbox.MaxLength - _message.Length)
+            {
+                OutputStatus = $"Paste would exceed {OscChatbox.MaxLength} characters";
+                return;
+            }
+            _message.Append(text);
+            OutputStatus = "Text pasted";
         }
 
         public void SendMessageToChatbox()

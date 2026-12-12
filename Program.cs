@@ -115,6 +115,8 @@ internal sealed class MainWindow : Window
         panel.Children.Add(header);
         var image = new Image { Source = view.Texture, Stretch = Stretch.Uniform };
         image.MouseLeave += (_, _) => view.SetPointer(2, null);
+        image.MouseLeftButtonUp += (_, _) => view.Release(2);
+        Deactivated += (_, _) => view.SetPointer(2, null);
         image.MouseMove += (_, e) => PointMouse(e.GetPosition(image));
         image.MouseLeftButtonDown += (_, e) =>
         {
@@ -148,6 +150,7 @@ internal sealed class MainWindow : Window
         _controller.Tick();
         bool wasReady = _overlay.Ready;
         _overlay.Tick();
+        _view.RepeatBackspace();
         if (_view.Render() || !wasReady && _overlay.Ready) _overlay.Submit();
         if (_status.Text != _overlay.Status)
         {
@@ -186,6 +189,14 @@ internal sealed class MainWindow : Window
         };
         if (own == 0 && e.IsUp) return;
         int mask = ModifierMask();
+        if (mask == RimeKeys.ControlMask && key is Key.C or Key.V)
+        {
+            e.Handled = true;
+            if (e.IsRepeat) return;
+            if (key == Key.C) _controller.CopyMessage();
+            else _controller.PasteMessage();
+            return;
+        }
         if (key == Key.F4 && (mask & RimeKeys.AltMask) != 0) return;
         int sym = RimeKeys.FromKey(key);
         if (sym == 0)

@@ -42,6 +42,9 @@ public sealed class KeyboardView
     private readonly int _fixedCount;
     private readonly Point?[] _points = new Point?[3];
     private readonly Button[] _hover = new Button[3];
+    private const int RepeatDelayMs = 450, RepeatIntervalMs = 75;
+    private int _backspacePointer = -1;
+    private long _nextRepeat;
     private readonly VrimeController _controller;
     private readonly DrawingVisual _visual = new();
     private bool _shift, _caps, _canSend, _dirty = true;
@@ -85,6 +88,7 @@ public sealed class KeyboardView
         if (_points[id] == next) return;
         _points[id] = next;
         var hit = Hit(next);
+        if (hit != _hover[id]) Release(id);
         if (id == 2 || hit != _hover[id]) _dirty = true;
         _hover[id] = hit;
     }
@@ -100,10 +104,34 @@ public sealed class KeyboardView
     public bool Press(int id)
     {
         if (_hover[id] is not { } button) return false;
+        if (button.Key?.Keysym == RimeKeys.BackSpace)
+        {
+            _backspacePointer = id;
+            _nextRepeat = Environment.TickCount64 + RepeatDelayMs;
+        }
         _presses.Add((button.Bounds, Environment.TickCount64 + PressDurationMs));
         button.Press();
         _dirty = true;
         return true;
+    }
+
+    internal void Release(int id)
+    {
+        if (_backspacePointer == id) _backspacePointer = -1;
+    }
+
+    internal void RepeatBackspace()
+    {
+        if (_backspacePointer < 0) return;
+        if (_controller.MessageLength == 0 && !_controller.Engine.Snapshot.IsComposing)
+        {
+            _backspacePointer = -1;
+            return;
+        }
+        long now = Environment.TickCount64;
+        if (now < _nextRepeat) return;
+        _nextRepeat = now + RepeatIntervalMs;
+        _controller.HandleKey(RimeKeys.BackSpace, 0);
     }
 
     private bool UseAlternate(KeyDef key) => _shift ^ (_caps && char.IsAsciiLetter(key.Char));
@@ -124,6 +152,8 @@ public sealed class KeyboardView
             case KeyKind.CapsLock: _caps = !_caps; break;
             case KeyKind.Shift: _shift = !_shift; break;
             case KeyKind.AsciiToggle: _controller.ToggleAsciiMode(); break;
+            case KeyKind.Copy: _controller.CopyMessage(); break;
+            case KeyKind.Paste: _controller.PasteMessage(); break;
             case KeyKind.Send: _controller.SendMessageToChatbox(); break;
             case KeyKind.Clear: _controller.ClearMessage(); break;
             case KeyKind.Hide: HideRequested?.Invoke(); break;

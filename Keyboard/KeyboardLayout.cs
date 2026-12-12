@@ -13,6 +13,8 @@ namespace Vrime.Keyboard
         Send,
         Clear,
         Hide,
+        Copy,
+        Paste,
     }
 
     public sealed class KeyDef
@@ -45,10 +47,12 @@ namespace Vrime.Keyboard
                 Special(KeyKind.AsciiToggle, "中", 1.5f),
                 Sym("←", RimeKeys.Left, 1f),
                 Sym("→", RimeKeys.Right, 1f),
-                Sym("", RimeKeys.Space, 6f),
+                Sym("", RimeKeys.Space, 4f),
+                Special(KeyKind.Copy, "复制", 1.5f),
+                Special(KeyKind.Paste, "粘贴", 1.5f),
                 Special(KeyKind.Clear, "清空", 1.5f),
-                Special(KeyKind.Send, "发送", 2f),
-                Special(KeyKind.Hide, "隐藏", 2f),
+                Special(KeyKind.Send, "发送", 1.5f),
+                Special(KeyKind.Hide, "隐藏", 1.5f),
             }),
         };
 

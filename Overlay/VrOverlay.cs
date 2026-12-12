@@ -174,6 +174,7 @@ namespace Vrime.Overlay
                 _view.SetPointer(hand, uv);
                 PlaceCursor(hand, uv);
                 var down = IsDown(_clickAction, _hands[hand]);
+                if (!down && _clickWasDown[hand]) _view.Release(hand);
                 if (down && !_clickWasDown[hand] && _view.Press(hand))
                     OpenVR.Input.TriggerHapticVibrationAction(_hapticAction, 0f, 0.02f, 150f, 0.4f, _hands[hand]);
                 if (!IsVisible) return;
