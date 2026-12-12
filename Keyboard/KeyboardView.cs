@@ -31,7 +31,10 @@ public sealed class KeyboardView
         Preedit = Solid(0x8fb4ff), Warning = Solid(0xff6b6b);
 
     private const int PressDurationMs = 120;
-    private static readonly RectangleGeometry PreeditClip = new(new Rect(Margin, 76, Width - 2 * Margin, 48));
+    private const double ClipboardWidth = 120;
+    private const double ClipboardLeft = Width - Margin - 2 * ClipboardWidth - Gap;
+    private const double TextWidth = ClipboardLeft - Gap - Margin;
+    private static readonly RectangleGeometry PreeditClip = new(new Rect(Margin, 76, TextWidth, 48));
     private readonly List<(Rect Bounds, long Until)> _presses = new(3);
     private double _caretX;
 
@@ -79,6 +82,14 @@ public sealed class KeyboardView
             }
             y += 74.4 + Gap;
         }
+        void AddClipboardButton(KeyKind kind, string label, double x)
+        {
+            var key = new KeyDef { Kind = kind, Label = label };
+            _buttons.Add(new Button(new Rect(x, 56, ClipboardWidth, 64), Text(label, 28),
+                () => OnKey(key), key, Text(label, 28, Dim)));
+        }
+        AddClipboardButton(KeyKind.Copy, "复制", ClipboardLeft);
+        AddClipboardButton(KeyKind.Paste, "粘贴", ClipboardLeft + ClipboardWidth + Gap);
         _fixedCount = _buttons.Count;
     }
 
@@ -93,17 +104,24 @@ public sealed class KeyboardView
         _hover[id] = hit;
     }
 
+    private bool IsDisabled(Button button) => button.Key?.Kind switch
+    {
+        KeyKind.Copy => _controller.MessageLength == 0,
+        KeyKind.Paste => _controller.Engine.Snapshot.IsComposing,
+        _ => false,
+    };
+
     private Button Hit(Point? point)
     {
         if (point is { } p)
             foreach (var button in _buttons)
-                if (button.Bounds.Contains(p)) return button;
+                if (button.Bounds.Contains(p) && !IsDisabled(button)) return button;
         return null;
     }
 
     public bool Press(int id)
     {
-        if (_hover[id] is not { } button) return false;
+        if (_hover[id] is not { } button || IsDisabled(button)) return false;
         if (button.Key?.Keysym == RimeKeys.BackSpace)
         {
             _backspacePointer = id;
@@ -165,7 +183,7 @@ public sealed class KeyboardView
         var engine = _controller.Engine;
         var snap = engine.Snapshot;
         _message = Text(_controller.Message, 34);
-        _message.MaxTextWidth = 1098;
+        _message.MaxTextWidth = TextWidth;
         _message.MaxTextHeight = snap.Preedit.Length == 0 ? 104 : 60;
         int length = _controller.MessageLength;
         _counter = Text($"{length}/{OscChatbox.MaxLength}", 24, length > OscChatbox.MaxLength ? Warning : Dim);
@@ -221,7 +239,7 @@ public sealed class KeyboardView
             if (_preedit.Text.Length > 0)
             {
                 // Scroll only the composition, keeping the caret visible and candidate targets fixed.
-                double left = Math.Min(Margin, Width - Margin - 2 - _caretX);
+                double left = Math.Min(Margin, Margin + TextWidth - 2 - _caretX);
                 dc.PushClip(PreeditClip);
                 dc.DrawText(_preedit, new Point(left, 100 - _preedit.Height / 2));
                 dc.DrawRectangle(Preedit, null, new Rect(left + _caretX, 84, 2, 32));
@@ -250,6 +268,7 @@ public sealed class KeyboardView
         var brush = kind switch
         {
             KeyKind.Char => Normal,
+            KeyKind.Copy or KeyKind.Paste when IsDisabled(button) => Disabled,
             KeyKind.Send => _canSend ? Accent : Disabled,
             KeyKind.Shift when _shift => Accent,
             KeyKind.CapsLock when _caps => Accent,
@@ -267,6 +286,7 @@ public sealed class KeyboardView
         bool alternate = kind switch
         {
             KeyKind.Char => UseAlternate(button.Key),
+            KeyKind.Copy or KeyKind.Paste => IsDisabled(button),
             KeyKind.AsciiToggle => _controller.Engine.Snapshot.IsAsciiMode,
             _ => false,
         };
