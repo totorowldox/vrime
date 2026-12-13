@@ -42,7 +42,11 @@ namespace Vrime.Overlay
         private Process _server;
         private long _nextProbe;
         private bool _waitingForExit;
+        // Steam counts SteamVR as running until every process it launched exits.
+        private readonly bool _exitWithSteamVR;
         internal event Action ConnectionChanged;
+        /// <summary>Raised when SteamVR quits and this process, launched by SteamVR, must exit.</summary>
+        internal event Action SteamVRQuit;
         private bool _ready;
         private ulong _overlay;
         private readonly ulong[] _cursors = new ulong[HandPaths.Length];
@@ -66,10 +70,11 @@ namespace Vrime.Overlay
         public bool IsVisible { get; private set; }
         public string Status { get; private set; } = "SteamVR not started";
 
-        internal VrOverlay(VrimeController controller)
+        internal VrOverlay(VrimeController controller, bool exitWithSteamVR)
         {
             _controller = controller;
             _placement = controller.Current.Overlay;
+            _exitWithSteamVR = exitWithSteamVR;
         }
 
         private void TryConnect()
@@ -339,7 +344,14 @@ namespace Vrime.Overlay
             while (OpenVR.System.PollNextEvent(ref ev, size))
             {
                 if ((EVREventType)ev.eventType != EVREventType.VREvent_Quit) continue;
-                OpenVR.System.AcknowledgeQuit_Exiting();
+                if (_exitWithSteamVR)
+                {
+                    OpenVR.System.AcknowledgeQuit_Exiting();
+                    ReleaseSession(false);
+                    SteamVRQuit?.Invoke();
+                    return;
+                }
+                // Started by hand: stay in the tray. Acknowledging would promise SteamVR that this process exits.
                 Status = "SteamVR shutting down · Waiting for restart";
                 _waitingForExit = true;
                 ReleaseSession(false);

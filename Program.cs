@@ -18,17 +18,20 @@ internal static class Program
     [STAThread]
     public static void Main()
     {
+        // SteamVR starts vrime with --background from the app manifest.
+        bool launchedBySteamVR = Array.Exists(Environment.GetCommandLineArgs(), arg => arg == "--background");
         // Queue manual activation even if the first instance is still starting.
         using var activation = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\vrime.desktop", out bool first);
         if (!first)
         {
-            if (!Array.Exists(Environment.GetCommandLineArgs(), arg => arg == "--background")) activation.Set();
+            if (!launchedBySteamVR) activation.Set();
             return;
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         using var controller = new VrimeController();
-        using var overlay = new VrOverlay(controller);
+        using var overlay = new VrOverlay(controller, launchedBySteamVR);
+        overlay.SteamVRQuit += app.Shutdown;
         MainWindow window = null;
         SettingsWindow settings = null;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.0 / 30) };

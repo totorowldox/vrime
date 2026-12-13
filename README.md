@@ -26,8 +26,9 @@ vrime starts in the Windows notification area. Double-click its tray icon to ope
 desktop keyboard, or right-click for **Desktop keyboard**, **Settings**, and **Exit**.
 Closing or minimizing the window hides it. Launching vrime again opens the existing instance.
 
-You can start SteamVR before or after vrime. The app waits in the background and reconnects
-when SteamVR restarts. The release bundles .NET and OpenVR into `vrime.exe`. Keep the
+You can start SteamVR before or after vrime. When you start vrime yourself, it waits in the
+background and reconnects when SteamVR restarts. When SteamVR starts vrime, vrime exits with
+SteamVR so Steam can finish stopping it. The release bundles .NET and OpenVR into `vrime.exe`. Keep the
 `SteamVR` folder beside it so SteamVR can read the manifests and controller bindings.
 
 ## Send your first message
