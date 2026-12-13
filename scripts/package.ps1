@@ -17,7 +17,16 @@ try {
         "-p:Version=$version" -p:DebugType=None -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
     if ($LASTEXITCODE) { throw 'Windows publish failed.' }
     $actions = Get-Content -Raw (Join-Path $stage 'SteamVR/actions.json') | ConvertFrom-Json
-    $required = @('vrime.exe', 'OpenVR/LICENSE', 'SteamVR/vrime.vrmanifest')
+    $revision = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } else { $Tag }
+    @"
+vrime is licensed under the Mozilla Public License 2.0 (see LICENSE).
+Source for the official build: https://github.com/totorowldox/vrime/tree/$revision
+"@ | Set-Content -LiteralPath (Join-Path $stage 'SOURCE.txt') -Encoding ascii
+    $required = @(
+        'vrime.exe', 'SteamVR/vrime.vrmanifest', 'LICENSE', 'SOURCE.txt',
+        'THIRD-PARTY-NOTICES.txt', 'OpenVR/LICENSE', 'dotnet/LICENSE.TXT',
+        'dotnet/LICENSE', 'dotnet/THIRD-PARTY-NOTICES.TXT'
+    )
     if (Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object Name -Match '\.(dll|deps\.json|runtimeconfig\.json)$') {
         throw 'Expected all application and runtime binaries to be bundled in vrime.exe.'
     }

@@ -15,7 +15,14 @@
   <ItemGroup>
     <PackageReference Include="Vortice.Direct2D1" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
-    <None Update="SteamVR/**;OpenVR/LICENSE" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="LICENSE;THIRD-PARTY-NOTICES.txt;SteamVR/**;OpenVR/LICENSE" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Update="OpenVR/openvr_api.dll" TargetPath="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="PublishRuntimeNotices" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <RuntimeNotice Include="%(ResolvedRuntimePack.PackageDirectory)/LICENSE*;%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES*"
+                     Condition="'%(ResolvedRuntimePack.PackageDirectory)' != ''" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RuntimeNotice)" DestinationFolder="$(PublishDir)dotnet/" />
+  </Target>
 </Project>

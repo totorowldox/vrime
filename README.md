@@ -167,7 +167,19 @@ as a GitHub Release. Only push a version tag when you intend to publish.
 
 See the [roadmap](ROADMAP.md) for planned work.
 
+## License
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+See [LICENSE](LICENSE) for the full text. Each official ZIP includes `SOURCE.txt`
+with a link to the corresponding source code.
+
 ## Third-party
+
+See [third-party notices](THIRD-PARTY-NOTICES.txt) for Vortice and SharpGen.
+The ZIP includes the .NET runtime licenses and notices under `dotnet/`.
 
 - [OpenVR](https://github.com/ValveSoftware/openvr) © Valve Corporation, BSD 3-Clause
   (`OpenVR/LICENSE`)
