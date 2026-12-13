@@ -16,6 +16,7 @@ internal sealed record Placement
 internal sealed record Settings
 {
     public UiLanguage Language { get; init; }
+    public Keyboard.KeyLegends Legends { get; init; }
     public string Host { get; init; } = "127.0.0.1";
     public int Port { get; init; } = 9000;
     public bool Notify { get; init; } = true;
@@ -29,6 +30,7 @@ internal sealed record Settings
     internal void Validate()
     {
         if (!Enum.IsDefined(Language)) throw new FormatException(Ui.T("Invalid language.", "语言无效。", "語言無效。"));
+        if (!Enum.IsDefined(Legends)) throw new FormatException(Ui.T("Invalid key labels.", "按键标注无效。", "按鍵標示無效。"));
         if (Uri.CheckHostName(Host) == UriHostNameType.Unknown)
             throw new FormatException(Ui.T("Enter an OSC host name or IP address without a port.", "请输入 OSC 主机名或 IP 地址，不要包含端口。", "請輸入 OSC 主機名稱或 IP 位址，不要包含連接埠。"));
         if (Port is < 1 or > 65535) throw new FormatException(Ui.T("Port must be between 1 and 65535.", "端口必须在 1 到 65535 之间。", "連接埠必須介於 1 到 65535。"));

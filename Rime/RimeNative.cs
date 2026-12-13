@@ -153,6 +153,16 @@ namespace Vrime.Rime
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         public static extern int RimeSelectCandidateOnCurrentPage(UIntPtr sessionId, UIntPtr index);
 
+        // RimeConfig contains one opaque pointer. Strings are owned by the open config.
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int RimeConfigOpen(string id, out IntPtr config);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr RimeConfigGetCString(ref IntPtr config, string key);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int RimeConfigClose(ref IntPtr config);
+
         // Option names are ASCII identifiers, so the default ANSI marshaling is exact.
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         public static extern void RimeSetOption(UIntPtr sessionId, [MarshalAs(UnmanagedType.LPStr)] string option, int value);

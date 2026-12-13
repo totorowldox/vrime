@@ -26,6 +26,8 @@ namespace Vrime.Rime
     /// <summary>Managed copy of the session state after the last key or selection.</summary>
     public sealed class RimeSnapshot
     {
+        internal string SchemaId = "";
+        internal bool InSwitcher => SchemaId == ".default";
         public string SchemaName = "";
         public bool IsAsciiMode;
         public bool IsComposing;
@@ -200,6 +202,32 @@ namespace Vrime.Rime
             State = RimeEngineState.Stopped;
         }
 
+        internal bool OpenSwitcher()
+        {
+            if (State != RimeEngineState.Ready || RimeNative.RimeConfigOpen("default", out var config) == 0)
+                return false;
+            try
+            {
+                // Only send a configured shortcut: a remapped F4 may commit text instead.
+                for (int i = 0; ; i++)
+                {
+                    var key = RimeNative.FromUtf8(RimeNative.RimeConfigGetCString(ref config, $"switcher/hotkeys/@{i}"));
+                    if (key == null) return false;
+                    int mask = key switch
+                    {
+                        "F4" => 0,
+                        "Control+grave" => RimeKeys.ControlMask,
+                        "Control+Shift+grave" => RimeKeys.ControlMask | RimeKeys.ShiftMask,
+                        _ => -1,
+                    };
+                    if (mask < 0) continue;
+                    ProcessKey(mask == 0 ? RimeKeys.F1 + 3 : '`', mask, out _);
+                    return Snapshot.InSwitcher;
+                }
+            }
+            finally { RimeNative.RimeConfigClose(ref config); }
+        }
+
         private string TakeCommit()
         {
             var commit = new RimeNative.RimeCommit { data_size = RimeNative.DataSize<RimeNative.RimeCommit>() };
@@ -216,6 +244,7 @@ namespace Vrime.Rime
             var status = new RimeNative.RimeStatus { data_size = RimeNative.DataSize<RimeNative.RimeStatus>() };
             if (RimeNative.RimeGetStatus(_session, ref status) != RimeNative.False)
             {
+                s.SchemaId = RimeNative.FromUtf8(status.schema_id) ?? "";
                 s.SchemaName = RimeNative.FromUtf8(status.schema_name) ?? "";
                 s.IsAsciiMode = status.is_ascii_mode != RimeNative.False;
                 s.IsComposing = status.is_composing != RimeNative.False;

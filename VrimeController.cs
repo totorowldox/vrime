@@ -78,7 +78,7 @@ namespace Vrime
                 _chatbox = replacement;
             }
             Ui.SetLanguage(next.Language);
-            if (replacement != null || next.Language != Current.Language)
+            if (replacement != null || next.Language != Current.Language || next.Legends != Current.Legends)
             {
                 OutputStatus = "";
                 Revision++;
@@ -97,7 +97,7 @@ namespace Vrime
                 _lastEngineNote = note;
                 Revision++;
             }
-            _chatbox?.SetTyping(_message.Length > 0 || Engine.Snapshot.IsComposing);
+            _chatbox?.SetTyping(_message.Length > 0 || (Engine.Snapshot.IsComposing && !Engine.Snapshot.InSwitcher));
         }
 
         public void Dispose()
@@ -106,15 +106,23 @@ namespace Vrime
             _chatbox?.Dispose();
         }
 
+        internal void OpenSwitcher()
+        {
+            Revision++;
+            OutputStatus = Engine.OpenSwitcher() ? "" : Ui.T("Enable F4 or Ctrl+` in Rime’s switcher hotkeys.",
+                "请在 Rime 方案选单快捷键中启用 F4 或 Ctrl+`。", "請在 Rime 方案選單快捷鍵中啟用 F4 或 Ctrl+`。");
+        }
+
         /// <summary>Feeds one key event (X11 keysym + Rime modifier mask).</summary>
         public void HandleKey(int keysym, int mask)
         {
             Revision++;
-            bool composing = Engine.Snapshot.IsComposing;
+            bool switching = Engine.Snapshot.InSwitcher;
+            bool composing = switching || Engine.Snapshot.IsComposing;
             if (mask == 0 && !composing && EditMessage(keysym)) return;
             var handled = Engine.ProcessKey(keysym, mask, out var commit);
             if (commit != null) Insert(commit);
-            if (handled || (mask & (RimeKeys.ReleaseMask | RimeKeys.ControlMask | RimeKeys.AltMask)) != 0) return;
+            if (switching || handled || (mask & (RimeKeys.ReleaseMask | RimeKeys.ControlMask | RimeKeys.AltMask)) != 0) return;
 
             // Navigation during composition belongs to Rime even at a preedit boundary.
             switch (keysym)
@@ -162,7 +170,7 @@ namespace Vrime
         internal void PasteMessage()
         {
             Revision++;
-            if (Engine.Snapshot.IsComposing)
+            if (Engine.Snapshot.IsComposing || Engine.Snapshot.InSwitcher)
             {
                 OutputStatus = Ui.T("Finish composing before pasting", "请先完成输入再粘贴", "請先完成輸入再貼上");
                 return;

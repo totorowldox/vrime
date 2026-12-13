@@ -29,18 +29,21 @@ public sealed class KeyboardView : IDisposable
     private float _caretX;
 
     private sealed record Button(Rect Bounds, IDWriteTextLayout Label, Action Press, KeyDef Key = null,
-        IDWriteTextLayout Alternate = null, bool Highlight = false) : IDisposable
+        IDWriteTextLayout Alternate = null, bool Highlight = false, IDWriteTextLayout Symbol = null) : IDisposable
     {
         public void Dispose()
         {
             Label.Dispose();
             Alternate?.Dispose();
+            Symbol?.Dispose();
         }
     }
 
     private readonly List<Button> _buttons = new();
     private int _fixedCount;
     private UiLanguage _language;
+    private bool _switching;
+    private KeyLegends _legends;
     private readonly Vector2?[] _points = new Vector2?[3];
     private readonly Button[] _hover = new Button[3];
     private const int RepeatDelayMs = 450, RepeatIntervalMs = 75;
@@ -114,6 +117,7 @@ public sealed class KeyboardView : IDisposable
     private void BuildKeys()
     {
         _language = Ui.Language;
+        _legends = LegendMap.Resolve(_controller.Current.Legends, _controller.Engine.Snapshot);
         float unit = (Width - 2 * Margin + Gap) / KeyboardLayout.RowUnits;
         float y = 192;
         foreach (var row in KeyboardLayout.Rows)
@@ -130,14 +134,16 @@ public sealed class KeyboardView : IDisposable
                     KeyKind.Hide => Ui.T(key.Label, "隐藏", "隱藏"),
                     _ => key.Label,
                 };
-                var label = Text(caption, key.Kind == KeyKind.Char ? 34 : 28);
+                char symbol = LegendMap.Symbol(_legends, key.Keysym == RimeKeys.Space ? ' ' : key.Char);
+                var label = Text(caption, symbol != '\0' ? 21 : key.Kind == KeyKind.Char ? 34 : 28);
                 var alternate = key.Kind switch
                 {
                     KeyKind.Char => Text(key.ShiftChar.ToString(), 34),
                     KeyKind.AsciiToggle => Text("英", 28),
                     _ => null,
                 };
-                _buttons.Add(new Button(rect, label, () => OnKey(key), key, alternate));
+                _buttons.Add(new Button(rect, label, () => OnKey(key), key, alternate,
+                    Symbol: symbol == '\0' ? null : Text(symbol.ToString(), 36)));
                 x += key.Width * unit;
             }
             y += 74.4f + Gap;
@@ -184,12 +190,13 @@ public sealed class KeyboardView : IDisposable
 
     public bool Press(int id)
     {
-        if (_points[id] is { } point && _messageClip.Contains(point.X, point.Y) && !_controller.Engine.Snapshot.IsComposing)
+        if (!_switching && _points[id] is { } point && _messageClip.Contains(point.X, point.Y) && !_controller.Engine.Snapshot.IsComposing)
         {
             var hit = _message.HitTestPoint(point.X - Margin, point.Y - Margin + _scroll, out var trailing, out _);
             _controller.PlaceCaret((int)(hit.TextPosition + (trailing ? hit.Length : 0)));
             return true;
         }
+        if (_switching != _controller.Engine.Snapshot.InSwitcher) return false;
         if (_hover[id] is not { } button || IsDisabled(button)) return false;
         if (button.Key?.Keysym == RimeKeys.BackSpace)
         {
@@ -231,6 +238,10 @@ public sealed class KeyboardView : IDisposable
                 _controller.HandleKey(UseAlternate(key) ? key.ShiftChar : key.Char, _shift ? RimeKeys.ShiftMask : 0);
                 _shift = false;
                 break;
+            case KeyKind.Keysym when key.Keysym == RimeKeys.F1 + 3:
+                _shift = false;
+                _controller.OpenSwitcher();
+                break;
             case KeyKind.Keysym:
                 bool shiftTab = key.Keysym == RimeKeys.Tab && _shift;
                 _controller.HandleKey(key.Keysym, shiftTab ? RimeKeys.ShiftMask : 0);
@@ -265,14 +276,27 @@ public sealed class KeyboardView : IDisposable
 
     private void RefreshContent()
     {
-        if (_language != Ui.Language)
+        var engine = _controller.Engine;
+        var snap = engine.Snapshot;
+        if (_switching != snap.InSwitcher || _language != Ui.Language ||
+            (!_switching && _legends != LegendMap.Resolve(_controller.Current.Legends, snap)))
         {
             foreach (var button in _buttons) button.Dispose();
             _buttons.Clear();
-            BuildKeys();
+            _switching = snap.InSwitcher;
+            _fixedCount = 0;
+            _presses.Clear();
+            _backspacePointer = -1;
+            if (!_switching) BuildKeys();
         }
-        var engine = _controller.Engine;
-        var snap = engine.Snapshot;
+        for (int i = _fixedCount; i < _buttons.Count; i++) _buttons[i].Dispose();
+        _buttons.RemoveRange(_fixedCount, _buttons.Count - _fixedCount);
+        if (_switching)
+        {
+            BuildSwitcher(snap);
+            for (int i = 0; i < _points.Length; i++) _hover[i] = Hit(_points[i]);
+            return;
+        }
         LayoutMessage(snap.Preedit.Length != 0);
         int length = _controller.MessageLength;
         _counter?.Dispose();
@@ -285,8 +309,6 @@ public sealed class KeyboardView : IDisposable
         _preedit.HitTestTextPosition((uint)snap.CaretIndex, false, out var caret);
         _caretX = caret.X;
         float x = Margin;
-        for (int i = _fixedCount; i < _buttons.Count; i++) _buttons[i].Dispose();
-        _buttons.RemoveRange(_fixedCount, _buttons.Count - _fixedCount);
         for (int i = 0; i < Math.Min(10, snap.Candidates.Count); i++)
         {
             int index = i;
@@ -304,6 +326,43 @@ public sealed class KeyboardView : IDisposable
             _buttons.Add(new Button(new Rect(1208, 126, 56, 60), Text("▶", 26), () => _controller.HandleKey(RimeKeys.PageDown, 0)));
         }
         for (int i = 0; i < _points.Length; i++) _hover[i] = Hit(_points[i]);
+    }
+
+    private void BuildSwitcher(RimeSnapshot snap)
+    {
+        _language = Ui.Language;
+        _status?.Dispose();
+        _status = Text(Ui.T("Rime · Schemas and options", "Rime · 方案与选项", "Rime · 方案與選項"), 32);
+        _buttons.Add(new Button(new Rect(1064, 14, 200, 68), Text(Ui.T("Cancel", "取消", "取消"), 28),
+            () => _controller.HandleKey(RimeKeys.Escape, 0)));
+
+        // Keep Rime's page-relative indices, including when the user sets a large page size.
+        int count = snap.Candidates.Count;
+        int columns = count <= 6 ? 1 : 2;
+        int rows = Math.Max(1, (count + columns - 1) / columns);
+        float height = 446f / rows, width = (Width - 2 * Margin + Gap) / columns;
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            var c = snap.Candidates[i];
+            string caption = $"{c.Label}.  {c.Text}";
+            if (!string.IsNullOrEmpty(c.Comment)) caption += "   " + c.Comment;
+            var bounds = new Rect(Margin + i / rows * width, 96 + i % rows * height, width - Gap, height - Gap);
+            var label = Text(caption, 30);
+            if (label.Metrics.Width > bounds.Width - 32)
+            {
+                int size = Math.Max(18, (int)(30 * (bounds.Width - 32) / label.Metrics.Width));
+                label.Dispose();
+                label = Text(caption, size);
+            }
+            _buttons.Add(new Button(bounds, label, () => _controller.SelectCandidate(index), Highlight: index == snap.HighlightedIndex));
+        }
+        if (snap.PageNo > 0)
+            _buttons.Add(new Button(new Rect(16, 550, 610, 74), Text(Ui.T("◀  Previous", "◀  上一页", "◀  上一頁"), 28),
+                () => _controller.HandleKey(RimeKeys.PageUp, 0)));
+        if (!snap.IsLastPage)
+            _buttons.Add(new Button(new Rect(654, 550, 610, 74), Text(Ui.T("Next  ▶", "下一页  ▶", "下一頁  ▶"), 28),
+                () => _controller.HandleKey(RimeKeys.PageDown, 0)));
     }
 
     private static string EngineStatus(RimeEngineState state) => state switch
@@ -338,6 +397,21 @@ public sealed class KeyboardView : IDisposable
         }
         var dc = _target;
         dc.Begin(Background);
+        if (_switching) dc.Text(_status, Margin, 24, Preedit);
+        else DrawEditor(dc);
+        foreach (var button in _buttons) DrawButton(dc, button);
+        foreach (var press in _presses)
+        {
+            dc.Fill(press.Bounds, Solid(0x8fb4ff, 0.35f), Corner);
+            var underline = new Rect(press.Bounds.Left + Corner, press.Bounds.Bottom - 4, press.Bounds.Width - 2 * Corner, 4);
+            dc.Fill(underline, Preedit, 2);
+        }
+        dc.End();
+        return true;
+    }
+
+    private void DrawEditor(OverlayTexture dc)
+    {
         dc.Clip(_messageClip);
         dc.Text(_message, Margin, Margin - _scroll, Foreground);
         dc.PopClip();
@@ -353,15 +427,6 @@ public sealed class KeyboardView : IDisposable
             dc.PopClip();
         }
         dc.Text(_status, Margin, 609 - _status.Metrics.Height / 2, Dim);
-        foreach (var button in _buttons) DrawButton(dc, button);
-        foreach (var press in _presses)
-        {
-            dc.Fill(press.Bounds, Solid(0x8fb4ff, 0.35f), Corner);
-            var underline = new Rect(press.Bounds.Left + Corner, press.Bounds.Bottom - 4, press.Bounds.Width - 2 * Corner, 4);
-            dc.Fill(underline, Preedit, 2);
-        }
-        dc.End();
-        return true;
     }
 
     private void DrawButton(OverlayTexture dc, Button button)
@@ -391,9 +456,18 @@ public sealed class KeyboardView : IDisposable
             _ => false,
         };
         var label = alternate ? button.Alternate : button.Label;
+        if (!alternate && button.Symbol is { } symbol)
+        {
+            dc.Text(label, rect.Left + 7, rect.Top + 1, Preedit);
+            dc.Text(symbol, rect.X + (rect.Width - symbol.Metrics.Width) / 2,
+                rect.Y + (rect.Height - symbol.Metrics.Height) / 2 + 6, Foreground);
+            return;
+        }
         var metrics = label.Metrics;
+        if (_switching) dc.Clip(rect);
         dc.Text(label, rect.X + (rect.Width - metrics.Width) / 2, rect.Y + (rect.Height - metrics.Height) / 2,
             IsDisabled(button) ? Dim : Foreground);
+        if (_switching) dc.PopClip();
         if (button.Key?.Char is 'f' or 'j')
             dc.Fill(new Rect(rect.X + rect.Width / 2 - 10, rect.Bottom - 11, 20, 3), Dim, 1.5f);
     }

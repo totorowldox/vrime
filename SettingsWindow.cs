@@ -14,6 +14,7 @@ internal sealed class SettingsWindow : Window
     private readonly VrimeController _controller;
     private readonly VrOverlay _overlay;
     private readonly ComboBox _language = new();
+    private readonly ComboBox _legends = new();
     private readonly TextBox _host = Field(), _port = Field(), _interval = Field();
     private readonly CheckBox _notify = new() { Content = Ui.T("Play notification sound on send", "发送时播放提示音", "傳送時播放提示音") };
     private readonly CheckBox _startup = new() { Content = Ui.T("Start vrime with SteamVR", "随 SteamVR 启动 vrime", "隨 SteamVR 啟動 vrime") };
@@ -104,6 +105,11 @@ internal sealed class SettingsWindow : Window
         _language.Items.Add("简体中文");
         _language.Items.Add("繁體中文");
         Row(Ui.T("Language", "语言", "語言"), _language);
+        _legends.Items.Add(Ui.T("Automatic (Rime schema)", "自动（跟随 Rime 方案）", "自動（依 Rime 方案）"));
+        _legends.Items.Add(Ui.T("Latin only", "仅拉丁字母", "僅拉丁字母"));
+        _legends.Items.Add(Ui.T("Zhuyin (Standard)", "注音（大千式）", "注音（大千式）"));
+        _legends.Items.Add(Ui.T("Cangjie / Quick", "仓颉 / 速成", "倉頡 / 速成"));
+        Row(Ui.T("Key labels", "按键标注", "按鍵標示"), _legends);
         panel = Section("VRChat OSC");
         Row(Ui.T("Destination host", "目标主机", "目標位址"), _host);
         Row(Ui.T("UDP port", "UDP 端口", "UDP 連接埠"), _port);
@@ -147,6 +153,7 @@ internal sealed class SettingsWindow : Window
     private void Populate(Settings settings, bool? startup)
     {
         _language.SelectedIndex = (int)settings.Language;
+        _legends.SelectedIndex = (int)settings.Legends;
         _host.Text = settings.Host;
         _port.Text = settings.Port.ToString();
         _interval.Text = settings.Interval.ToString();
@@ -170,6 +177,7 @@ internal sealed class SettingsWindow : Window
             var next = new Settings
             {
                 Language = (UiLanguage)_language.SelectedIndex,
+                Legends = (Keyboard.KeyLegends)_legends.SelectedIndex,
                 Host = _host.Text.Trim(), Port = port, Interval = interval, Notify = _notify.IsChecked == true,
                 Overlay = new Placement
                 {

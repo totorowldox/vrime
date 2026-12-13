@@ -45,6 +45,19 @@ The physical keyboard also goes through Rime, including any configured Shift-tap
 
 ![Keyboard with candidate buttons, editing controls and a Shuangpin composition](docs/images/keyboard.png)
 
+### Switch schemas and options
+
+Tap **Rime** beside Space to open Rime’s own menu. Point at a schema or option,
+page with **Previous** and **Next**, or choose **Cancel** to return to your draft.
+If options are grouped, select the group to expand it. Finish composing before
+changing schemas. The button needs `F4`, `Control+grave` or `Control+Shift+grave`
+in Rime’s `switcher/hotkeys`. In the focused desktop window, you can also use
+your configured shortcuts (normally F4 or Ctrl + the backtick key) and Esc.
+
+Standard Zhuyin symbols and tones or Cangjie/Quick roots appear alongside the
+original keys on recognized schemas. Unknown schemas and English mode use
+Latin keys. Labels never change the keystrokes sent to Rime.
+
 ### Keyboard controls
 
 | Key | Action |
@@ -81,6 +94,7 @@ lets you review the defaults before applying them. **Cancel** discards unapplied
 | Section | Defaults | What changes |
 | --- | --- | --- |
 | Interface → Language | Follow Windows | Choose English, 简体中文 or 繁體中文. Apply updates the interface and keyboard controls without changing Rime input or output. |
+| Interface → Key labels | Automatic (Rime schema) | Override with Latin only, Zhuyin (Standard) or Cangjie / Quick. The override applies across schemas in Chinese mode. |
 | VRChat OSC | `127.0.0.1:9000`, sound on, 1.5 s between sends | Destination, notification sound, and send interval |
 | Keyboard in VR | 75 cm wide, 70 cm ahead, 30 cm below eye level, 30° tilt, 15 mm cursor | Applying changes repositions a visible keyboard relative to your headset |
 | SteamVR | Autostart on first registration | Start vrime with SteamVR; available only when connected |

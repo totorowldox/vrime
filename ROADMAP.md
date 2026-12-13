@@ -4,9 +4,9 @@
 
 ### Keyboard and controller input
 
-- [ ] Let users switch Rime schemas without leaving VR.
-- [ ] Show standard Zhuyin (大千式) symbols and tone marks or Cangjie (倉頡) and Quick (速成) roots for recognized schemas. Keep the keys sent to Rime unchanged.
-- [ ] Offer dual labels or Latin-only keys. Show Latin keys in English mode and fall back to QWERTY for unknown schemas.
+- [x] Let users switch Rime schemas without leaving VR.
+- [x] Show standard Zhuyin (大千式) symbols and tone marks or Cangjie (倉頡) and Quick (速成) roots for recognized schemas. Keep the keys sent to Rime unchanged.
+- [x] Offer dual labels or Latin-only keys. Show Latin keys in English mode and fall back to QWERTY for unknown schemas.
 - [ ] Make key sounds and controller haptics configurable.
 - [ ] Investigate how to keep trigger presses on the keyboard from also activating controls in the VR app underneath.
 
@@ -32,7 +32,7 @@
 
 - [ ] Add Shuangpin hints for Xiaohe (小鹤), Natural Code (自然码), and Microsoft (微软) layouts.
 - [ ] Let users customize key labels and assign a layout to any schema.
-- [ ] Show the active schema’s own switches in VR, such as character variants and punctuation modes.
+- [x] Show the active schema’s own switches in VR, such as character variants and punctuation modes.
 - [ ] Investigate opt-in vocabulary sync through Rime’s supported tools while keeping the desktop and VR databases separate.
 
 ### Editing and navigation
