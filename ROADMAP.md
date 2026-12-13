@@ -55,7 +55,7 @@
 
 ## Reliability and maintenance
 
-- [ ] Automate tests for modifiers, OSC packet encoding, and settings persistence.
+- [x] Automate tests for modifiers, OSC packet encoding, and settings persistence.
 - [ ] Exercise recovery from SteamVR crashes, interrupted connections, and repeated restarts.
 - [ ] Show actionable diagnostics when Rime deployment fails.
 - [ ] Test desktop windows across mixed-DPI and multi-monitor setups.

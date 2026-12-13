@@ -94,6 +94,8 @@ OSC 預設傳送到本機。請只指定可信任的主機，因為該主機會�
 | `Rime\user\` | 設定副本、部署結果和 vrime 的使用者詞庫 |
 | `Rime\logs\` | Rime 記錄檔 |
 
+來源與副本目錄不能互相巢狀，路徑中不能包含符號連結或目錄接合點。同步時會略過來源目錄中的連結。
+
 同步時會略過 `build/`、`sync/`、`*.userdb`、`installation.yaml`、`user.yaml` 和 `*.zip`。大小達 16 MiB 的檔案會優先使用硬連結。請勿直接修改副本，否則變更可能在下次啟動時被覆寫，或透過硬連結影響原始檔案。
 
 ## 常見問題
@@ -112,6 +114,7 @@ OSC 預設傳送到本機。請只指定可信任的主機，因為該主機會�
 
 ```powershell
 dotnet build -c Release
+dotnet run --project Tests/Vrime.Tests.csproj -c Release
 .\bin\Release\net10.0-windows\vrime.exe
 ```
 

@@ -41,19 +41,23 @@ internal sealed record Settings
             throw new FormatException(Ui.T("Overlay placement is outside the supported range.", "键盘位置或尺寸超出范围。", "鍵盤位置或尺寸超出範圍。"));
     }
 
-    internal static Settings Load()
+    internal static Settings Load() => Load(FilePath);
+
+    internal static Settings Load(string path)
     {
-        if (!File.Exists(FilePath)) return new();
-        var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? throw new JsonException(Ui.T("Empty settings.", "设置为空。", "設定為空。"));
+        if (!File.Exists(path)) return new();
+        var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? throw new JsonException(Ui.T("Empty settings.", "设置为空。", "設定為空。"));
         settings.Validate();
         return settings;
     }
 
-    internal void Save()
+    internal void Save() => Save(FilePath);
+
+    internal void Save(string path)
     {
-        Directory.CreateDirectory(DirectoryPath);
-        string temp = FilePath + ".tmp";
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        string temp = path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(this));
-        File.Move(temp, FilePath, true);
+        File.Move(temp, path, true);
     }
 }

@@ -1,245 +1,252 @@
 using System;
-using System.Diagnostics;
-using System.IO;
-using System.Runtime.InteropServices;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 using Valve.VR;
 using Vrime.Keyboard;
 
 namespace Vrime.Overlay
 {
-    /// <summary>
-    /// Shows the keyboard as a SteamVR overlay on top of any VR app and drives it with
-    /// controller laser pointers. Falls back to desktop-only when SteamVR is unavailable.
-    /// </summary>
-    public sealed class VrOverlay : IDisposable
+    /// <summary>Where the keyboard sits in tracking space; maps keyboard UVs to points on it.</summary>
+    internal readonly struct OverlayPlane
     {
-        private Placement _placement;
-        private float WidthMeters => _placement.WidthCm / 100f;
+        // Cursor dots float this far in front of the keyboard so they never z-fight with it.
+        internal const float CursorLift = 0.002f;
 
+        internal readonly Vector3 Center, Right, Up, Normal;
+
+        private OverlayPlane(Vector3 center, Vector3 right, Vector3 up, Vector3 normal)
+        {
+            Center = center;
+            Right = right;
+            Up = up;
+            Normal = normal;
+        }
+
+        /// <summary>
+        /// Places the keyboard in front of the head, facing it. All math in OpenVR tracking space:
+        /// right-handed, +Y up, the HMD looks down its -Z. Looking straight up or down falls back to -Z.
+        /// </summary>
+        internal static OverlayPlane InFrontOf(HmdMatrix34_t head, Placement placement)
+        {
+            var position = new Vector3(head.m3, head.m7, head.m11);
+            var forward = new Vector3(-head.m2, 0f, -head.m10);
+            forward = forward.LengthSquared() > 1e-4f ? Vector3.Normalize(forward) : -Vector3.UnitZ;
+            var center = position + forward * (placement.DistanceCm / 100f) - Vector3.UnitY * (placement.DropCm / 100f);
+
+            // The overlay's visible face points along its +Z; aim it at the user, then tilt.
+            var z = -forward;
+            var y = Vector3.UnitY;
+            var tilt = placement.TiltDegrees * MathF.PI / 180f;
+            var normal = z * MathF.Cos(tilt) + y * MathF.Sin(tilt);
+            var up = y * MathF.Cos(tilt) - z * MathF.Sin(tilt);
+            return new OverlayPlane(center, Vector3.Cross(up, normal), up, normal);
+        }
+
+        /// <summary>The point at keyboard UV (0..1, v up) lifted off the surface by <paramref name="lift"/>.</summary>
+        internal Vector3 PointAt(Vector2 uv, float widthMeters, float heightMeters, float lift = 0f) =>
+            Center + Right * ((uv.X - 0.5f) * widthMeters) + Up * ((uv.Y - 0.5f) * heightMeters) + Normal * lift;
+
+        internal HmdMatrix34_t Pose(Vector3 position) => new HmdMatrix34_t
+        {
+            m0 = Right.X, m1 = Up.X, m2 = Normal.X, m3 = position.X,
+            m4 = Right.Y, m5 = Up.Y, m6 = Normal.Y, m7 = position.Y,
+            m8 = Right.Z, m9 = Up.Z, m10 = Normal.Z, m11 = position.Z,
+        };
+    }
+
+    /// <summary>
+    /// Shows the keyboard as a SteamVR overlay on top of any VR app and drives it with controller laser
+    /// pointers. Owns only the overlay and cursor resources, their placement and the status text; the
+    /// connection lives in <see cref="SteamVrSession"/>, the controllers in <see cref="VrInput"/> and the
+    /// view (never disposed here) with the caller. The desktop keyboard keeps working whenever SteamVR is
+    /// missing, restarting or failing: nothing here throws for that. UI thread only.
+    /// </summary>
+    internal sealed class VrOverlay : IDisposable
+    {
         private const string OverlayKey = "vrime.keyboard";
-        private const string AppKey = "vrime";
-        private const ETrackingUniverseOrigin Origin = ETrackingUniverseOrigin.TrackingUniverseStanding;
-        private static readonly string[] HandPaths = { "/user/hand/left", "/user/hand/right" };
         private static readonly Color[] CursorColors = { Color.FromRgb(0x4d, 0xd0, 0xe1), Color.FromRgb(0xff, 0xa7, 0x26) };
 
-        private readonly VrimeController _controller;
-        private KeyboardView _view;
-        internal KeyboardView View
-        {
-            get
-            {
-                if (_view == null)
-                {
-                    _view = new KeyboardView(_controller);
-                    _view.SetAdapter(_adapter);
-                    _view.HideRequested += Hide;
-                }
-                return _view;
-            }
-        }
-        private Process _server;
-        private long _nextProbe;
-        private bool _waitingForExit;
-        // Steam counts SteamVR as running until every process it launched exits.
-        private readonly bool _exitWithSteamVR;
+        private readonly Lazy<KeyboardView> _view;
+        private readonly SteamVrSession _session;
+        private Placement _placement;
+        private VrInput _input;
+        private bool _viewHooked;
+        private ulong _overlay;
+        private readonly ulong[] _cursors = new ulong[VrInput.HandCount];
+        private readonly TrackedDevicePose_t[] _hmdPose = new TrackedDevicePose_t[1];
+        private OverlayPlane _plane;
+        private bool _placed;
+        // The latest failed overlay call; cleared when that same call next succeeds.
+        private SteamVrFailure? _fault;
+
+        private float WidthMeters => _placement.WidthCm / 100f;
+
         internal event Action ConnectionChanged;
         /// <summary>Raised when SteamVR quits and this process, launched by SteamVR, must exit.</summary>
         internal event Action SteamVRQuit;
-        private bool _ready;
-        private ulong _overlay;
-        private readonly ulong[] _cursors = new ulong[HandPaths.Length];
 
-        private int _adapter = -1;
-        public bool Ready => _ready;
-
-        private ulong _pointerAction;
-        private ulong _clickAction;
-        private ulong _toggleAction;
-        private ulong _hapticAction;
-        private readonly ulong[] _hands = new ulong[HandPaths.Length];
-        private readonly bool[] _clickWasDown = new bool[HandPaths.Length];
-        private bool _toggleWasDown;
-        private VRActiveActionSet_t[] _activeSets;
-
-        private readonly TrackedDevicePose_t[] _hmdPose = new TrackedDevicePose_t[1];
-        // Keyboard placement in tracking space, kept to place the cursor overlays on it.
-        private Vector3 _center, _right, _up, _normal;
-
+        public bool Ready => _session.IsReady;
         public bool IsVisible { get; private set; }
-        private (string English, string Simplified, string Traditional) _status =
-            ("SteamVR not started", "SteamVR 未启动", "SteamVR 尚未啟動");
-        public string Status => Ui.T(_status.English, _status.Simplified, _status.Traditional);
 
-        internal VrOverlay(VrimeController controller, bool exitWithSteamVR)
+        internal VrOverlay(Lazy<KeyboardView> view, Placement placement, bool exitWithSteamVR)
         {
-            _controller = controller;
-            _placement = controller.Current.Overlay;
-            _exitWithSteamVR = exitWithSteamVR;
+            ArgumentNullException.ThrowIfNull(view);
+            ArgumentNullException.ThrowIfNull(placement);
+            _view = view;
+            _placement = placement;
+            _session = new SteamVrSession(exitWithSteamVR);
+            _session.Opened += CreateResources;
+            _session.Closing += DestroyResources;
+            _session.ConnectionChanged += () => ConnectionChanged?.Invoke();
+            _session.QuitRequested += () => SteamVRQuit?.Invoke();
         }
 
-        private void TryConnect()
+        public string Status => _session.State switch
         {
-            if (Environment.TickCount64 < _nextProbe) return;
-            _nextProbe = Environment.TickCount64 + 3000;
-            if (_waitingForExit)
-            {
-                if (!_server.HasExited) return;
-                _waitingForExit = false;
-            }
-            _server?.Dispose();
-            _server = null;
-            // OpenVR.Init would launch SteamVR; only attach when it is already running.
-            using var self = Process.GetCurrentProcess();
-            foreach (var process in Process.GetProcessesByName("vrserver"))
-            {
-                if (_server == null && !process.HasExited && process.SessionId == self.SessionId)
-                    _server = process;
-                else process.Dispose();
-            }
-            if (_server == null)
-            {
-                _status = ("Waiting for SteamVR · Desktop keyboard available", "等待 SteamVR · 可使用桌面键盘", "等待 SteamVR · 可使用桌面鍵盤");
-                return;
-            }
+            SteamVrState.NotStarted => Ui.T("SteamVR not started", "SteamVR 未启动", "SteamVR 尚未啟動"),
+            SteamVrState.WaitingForServer => Ui.T("Waiting for SteamVR · Desktop keyboard available",
+                "等待 SteamVR · 可使用桌面键盘", "等待 SteamVR · 可使用桌面鍵盤"),
+            SteamVrState.Retrying => RetryingStatus(_session.Failure.GetValueOrDefault()),
+            SteamVrState.Ready => ReadyStatus(),
+            SteamVrState.Disconnected => Ui.T("SteamVR disconnected · Waiting for SteamVR", "SteamVR 已断开 · 等待连接", "SteamVR 已中斷連線 · 等待連線"),
+            SteamVrState.ShuttingDown => Ui.T("SteamVR shutting down · Waiting for restart", "SteamVR 正在关闭 · 等待重启", "SteamVR 正在關閉 · 等待重新啟動"),
+            _ => Ui.T("SteamVR quit · Exiting", "SteamVR 已退出 · 正在退出", "SteamVR 已結束 · 正在結束"),
+        };
 
-            var initError = EVRInitError.None;
-            OpenVR.Init(ref initError, EVRApplicationType.VRApplication_Overlay);
-            if (initError != EVRInitError.None)
-            {
-                _status = ($"SteamVR unavailable ({initError}); retrying", $"SteamVR 不可用（{initError}），正在重试", $"SteamVR 無法使用（{initError}），正在重試");
-                return;
-            }
-
-            try
-            {
-                int adapter = -1;
-                OpenVR.System.GetDXGIOutputInfo(ref adapter);
-                _adapter = adapter;
-                _view?.SetAdapter(adapter);
-                CreateOverlays();
-                RegisterWithSteamVR();
-                InitInput();
-            }
-            catch (Exception e)
-            {
-                _status = ($"{e.Message} · Retrying", $"{e.Message} · 正在重试", $"{e.Message} · 正在重試");
-                ReleaseSession(true);
-                return;
-            }
-
-            _ready = true;
-            _status = ("SteamVR ready; double-press the left B/Y/menu button to open",
-                "SteamVR 已就绪，双击左手柄 B/Y/菜单键打开键盘", "SteamVR 已就緒，按兩下左手控制器的 B/Y/選單鍵開啟鍵盤");
-            ConnectionChanged?.Invoke();
+        private static string RetryingStatus(SteamVrFailure failure)
+        {
+            if (failure.Call == SteamVrSession.InitCall)
+                return Ui.T($"SteamVR unavailable ({failure.Error}); retrying", $"SteamVR 不可用（{failure.Error}），正在重试", $"SteamVR 無法使用（{failure.Error}），正在重試");
+            var text = Describe(failure);
+            return Ui.T($"{text} · Retrying", $"{text} · 正在重试", $"{text} · 正在重試");
         }
+
+        private string ReadyStatus()
+        {
+            var failure = _fault ?? _input?.Failure ?? _session.RegistrationFailure;
+            if (failure is not { } problem)
+                return Ui.T("SteamVR ready; double-press the left B/Y/menu button to open",
+                    "SteamVR 已就绪，双击左手柄 B/Y/菜单键打开键盘", "SteamVR 已就緒，按兩下左手控制器的 B/Y/選單鍵開啟鍵盤");
+            var text = Describe(problem);
+            return Ui.T($"SteamVR connected · {text}", $"SteamVR 已连接 · {text}", $"SteamVR 已連線 · {text}");
+        }
+
+        private static string Describe(SteamVrFailure failure) =>
+            Ui.T($"{failure.Call} failed: {failure.Error}", $"{failure.Call} 失败：{failure.Error}", $"{failure.Call} 失敗：{failure.Error}");
 
         public void Dispose()
         {
-            if (_view != null) _view.HideRequested -= Hide;
-            if (_ready) ReleaseSession(!_server.HasExited);
-            _view?.Dispose();
-            _server?.Dispose();
+            if (_viewHooked) _view.Value.HideRequested -= Hide;
+            _viewHooked = false;
+            _session.Dispose();
         }
 
-        private void ReleaseSession(bool serverAlive)
+        // Session callback: overlays and controller actions for a fresh SteamVR connection.
+        // Throwing SteamVrException makes the session release everything and retry.
+        private void CreateResources()
         {
-            bool connected = _ready;
-            _ready = false;
-            IsVisible = false;
-            _toggleWasDown = false;
-            Array.Clear(_clickWasDown);
-            for (int hand = 0; hand < _cursors.Length; hand++)
-            {
-                _view?.SetPointer(hand, null);
-                if (serverAlive && _cursors[hand] != 0) OpenVR.Overlay.DestroyOverlay(_cursors[hand]);
-                _cursors[hand] = 0;
-            }
-            if (serverAlive && _overlay != 0) OpenVR.Overlay.DestroyOverlay(_overlay);
-            _overlay = 0;
-            OpenVR.Shutdown();
-            _adapter = -1;
-            _view?.SetAdapter(-1);
-            _nextProbe = Environment.TickCount64 + 3000;
-            if (connected) ConnectionChanged?.Invoke();
-        }
-
-        public void Tick()
-        {
-            if (!_ready)
-            {
-                TryConnect();
-                return;
-            }
-            if (_server.HasExited)
-            {
-                _status = ("SteamVR disconnected · Waiting for SteamVR", "SteamVR 已断开 · 等待连接", "SteamVR 已中斷連線 · 等待連線");
-                ReleaseSession(false);
-                return;
-            }
-            PollEvents();
-            if (!_ready) return;
-            OpenVR.Input.UpdateActionState(_activeSets, (uint)Marshal.SizeOf<VRActiveActionSet_t>());
-
-            var toggle = IsDown(_toggleAction, OpenVR.k_ulInvalidInputValueHandle);
-            if (toggle && !_toggleWasDown)
-            {
-                if (IsVisible) Hide();
-                else Show();
-            }
-            _toggleWasDown = toggle;
-
-            if (!IsVisible) return;
-            for (var hand = 0; hand < _hands.Length; hand++)
-            {
-                var uv = Intersect(hand);
-                _view.SetPointer(hand, uv);
-                PlaceCursor(hand, uv);
-                var down = IsDown(_clickAction, _hands[hand]);
-                if (!down && _clickWasDown[hand]) _view.Release(hand);
-                if (down && !_clickWasDown[hand] && _view.Press(hand))
-                    OpenVR.Input.TriggerHapticVibrationAction(_hapticAction, 0f, 0.02f, 150f, 0.4f, _hands[hand]);
-                if (!IsVisible) return;
-                _clickWasDown[hand] = down;
-            }
-        }
-
-        public void Show()
-        {
-            if (!_ready) return;
-            View.Render();
-            Submit();
-            PlaceInFrontOfHead();
-            OpenVR.Overlay.ShowOverlay(_overlay);
-            IsVisible = true;
-        }
-
-        public void Hide()
-        {
-            if (!_ready) return;
-            OpenVR.Overlay.HideOverlay(_overlay);
-            IsVisible = false;
-            for (var hand = 0; hand < _hands.Length; hand++)
-            {
-                _view?.SetPointer(hand, null);
-                PlaceCursor(hand, null);
-            }
-        }
-
-        private void CreateOverlays()
-        {
+            _fault = null;
+            _placed = false;
             _overlay = CreateOverlay(OverlayKey, "vrime");
-            Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, WidthMeters), "SetOverlayWidthInMeters");
+            SteamVrSession.Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, WidthMeters), "SetOverlayWidthInMeters");
 
             for (var hand = 0; hand < _cursors.Length; hand++)
             {
                 var cursor = CreateOverlay($"{OverlayKey}.cursor{hand}", $"vrime cursor {hand}");
                 _cursors[hand] = cursor;
-                Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, _placement.CursorMm / 1000f), "SetOverlayWidthInMeters");
-                Check(OpenVR.Overlay.SetOverlaySortOrder(cursor, 1), "SetOverlaySortOrder");
+                SteamVrSession.Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, _placement.CursorMm / 1000f), "SetOverlayWidthInMeters");
+                SteamVrSession.Check(OpenVR.Overlay.SetOverlaySortOrder(cursor, 1), "SetOverlaySortOrder");
                 SetRaw(cursor, CreateDot(32, CursorColors[hand]), 32, 32);
             }
+            _input = new VrInput();
+        }
+
+        // Session callback: runs before OpenVR shuts down. A dead vrserver already dropped the overlays.
+        private void DestroyResources(bool serverAlive)
+        {
+            IsVisible = false;
+            _input = null;
+            if (_view.IsValueCreated)
+                for (var hand = 0; hand < _cursors.Length; hand++) _view.Value.SetPointer(hand, null);
+            for (var hand = 0; hand < _cursors.Length; hand++)
+            {
+                if (serverAlive && _cursors[hand] != 0) OpenVR.Overlay.DestroyOverlay(_cursors[hand]);
+                _cursors[hand] = 0;
+            }
+            if (serverAlive && _overlay != 0) OpenVR.Overlay.DestroyOverlay(_overlay);
+            _overlay = 0;
+        }
+
+        public void Tick()
+        {
+            _session.Tick();
+            // A view created later (by the desktop window) must pick up the connection's adapter and Hide request.
+            if (_view.IsValueCreated) Attach();
+            if (!Ready) return;
+
+            _input.Poll();
+            if (_input.TogglePressed)
+            {
+                if (IsVisible) Hide();
+                else Show();
+            }
+            if (!IsVisible) return;
+
+            var view = _view.Value;
+            for (var hand = 0; hand < VrInput.HandCount; hand++)
+            {
+                var uv = _input.TryGetRay(hand, out var ray) ? Intersect(ray) : null;
+                view.SetPointer(hand, uv);
+                PlaceCursor(hand, uv);
+                if (_input.ClickReleased(hand)) view.Release(hand);
+                if (_input.ClickPressed(hand) && view.Press(hand)) _input.Pulse(hand);
+                if (!IsVisible) return; // the pressed key hid the keyboard
+            }
+        }
+
+        /// <summary>Opens the keyboard in front of the head. False (see <see cref="Status"/>) when not connected or SteamVR refused.</summary>
+        public bool Show()
+        {
+            if (!Ready) return false;
+            Attach().Render();
+            if (!Submit() || !PlaceInFrontOfHead()) return false;
+            if (!Ok(OpenVR.Overlay.ShowOverlay(_overlay), "ShowOverlay")) return false;
+            IsVisible = true;
+            return true;
+        }
+
+        public void Hide()
+        {
+            if (!Ready) return;
+            if (!Ok(OpenVR.Overlay.HideOverlay(_overlay), "HideOverlay")) return;
+            IsVisible = false;
+            for (var hand = 0; hand < _cursors.Length; hand++)
+            {
+                if (_view.IsValueCreated) _view.Value.SetPointer(hand, null);
+                PlaceCursor(hand, null);
+            }
+        }
+
+        /// <summary>Pushes the view's current texture to the overlay. False when not connected or SteamVR refused it.</summary>
+        public bool Submit()
+        {
+            if (!Ready) return false;
+            var texture = Attach().Texture;
+            return Ok(OpenVR.Overlay.SetOverlayTexture(_overlay, ref texture), "SetOverlayTexture");
+        }
+
+        // Applies the connection's adapter, which the view needs before it can render for SteamVR, and wires HideRequested once.
+        private KeyboardView Attach()
+        {
+            var view = _view.Value;
+            if (!_viewHooked)
+            {
+                view.HideRequested += Hide;
+                _viewHooked = true;
+            }
+            view.SetAdapter(_session.Adapter);
+            return view;
         }
 
         private static ulong CreateOverlay(string key, string name)
@@ -248,92 +255,57 @@ namespace Vrime.Overlay
             var error = OpenVR.Overlay.CreateOverlay(key, name, ref handle);
             // A previous run that died without cleanup can leave the key registered.
             if (error == EVROverlayError.KeyInUse) error = OpenVR.Overlay.FindOverlay(key, ref handle);
-            Check(error, $"CreateOverlay {key}");
+            SteamVrSession.Check(error, $"CreateOverlay {key}");
             return handle;
         }
 
-        internal bool? AutoLaunch => _ready && OpenVR.Applications.IsApplicationInstalled(AppKey)
-            ? OpenVR.Applications.GetApplicationAutoLaunch(AppKey) : null;
+        internal bool? AutoLaunch => _session.AutoLaunch;
 
+        /// <summary>Throws InvalidOperationException with a localized message when SteamVR is not connected or refuses.</summary>
         internal void SetAutoLaunch(bool enabled)
         {
-            var error = OpenVR.Applications.SetApplicationAutoLaunch(AppKey, enabled);
-            if (error != EVRApplicationError.None)
+            try
+            {
+                _session.SetAutoLaunch(enabled);
+            }
+            catch (SteamVrException e)
+            {
                 throw new InvalidOperationException(Ui.T("Other settings saved. SteamVR startup update failed: ",
-                    "其他设置已保存，SteamVR 启动设置更新失败：", "其他設定已儲存，SteamVR 啟動設定更新失敗：") + error);
+                    "其他设置已保存，SteamVR 启动设置更新失败：", "其他設定已儲存，SteamVR 啟動設定更新失敗：") + e.Failure.Error, e);
+            }
         }
 
+        /// <summary>
+        /// Applies new sizes and placement. Throws InvalidOperationException with a localized message if SteamVR
+        /// refuses; the new placement is then still current, so the caller restores the old one by applying it again.
+        /// </summary>
         internal void ApplyPlacement(Placement next)
         {
+            ArgumentNullException.ThrowIfNull(next);
             if (next == _placement) return;
             _placement = next;
-            if (!_ready) return;
-            Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, WidthMeters), Ui.KeyboardWidth);
-            foreach (var cursor in _cursors)
-                Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, next.CursorMm / 1000f), Ui.CursorDiameter);
-            if (IsVisible) PlaceInFrontOfHead();
-        }
-
-        private static void RegisterWithSteamVR()
-        {
-            var apps = OpenVR.Applications;
-            var wasInstalled = apps.IsApplicationInstalled(AppKey);
-            // Re-adding every start keeps the registered path right if the player was moved.
-            var manifest = Path.Combine(AppContext.BaseDirectory, "SteamVR", "vrime.vrmanifest");
-            var error = apps.AddApplicationManifest(manifest, false);
-            if (error != EVRApplicationError.None)
+            if (!Ready) return;
+            try
             {
-                System.Diagnostics.Trace.TraceWarning($"AddApplicationManifest failed: {error}");
-                return;
+                SteamVrSession.Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, WidthMeters), Ui.KeyboardWidth);
+                foreach (var cursor in _cursors)
+                    SteamVrSession.Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, next.CursorMm / 1000f), Ui.CursorDiameter);
             }
-            // Enable autostart only on first registration; afterwards the user's SteamVR setting wins.
-            if (!wasInstalled) apps.SetApplicationAutoLaunch(AppKey, true);
-            // When started by hand rather than by SteamVR, tie this process to the app key.
-            // Fails harmlessly if SteamVR already identified the process when launching it.
-            using var self = System.Diagnostics.Process.GetCurrentProcess();
-            apps.IdentifyApplication((uint)self.Id, AppKey);
-        }
-
-        private void InitInput()
-        {
-            var input = OpenVR.Input;
-            var manifest = Path.Combine(AppContext.BaseDirectory, "SteamVR", "actions.json");
-            Check(input.SetActionManifestPath(manifest), "SetActionManifestPath");
-
-            ulong actionSet = 0;
-            Check(input.GetActionSetHandle("/actions/vrime", ref actionSet), "GetActionSetHandle");
-            Check(input.GetActionHandle("/actions/vrime/in/pointer", ref _pointerAction), "GetActionHandle pointer");
-            Check(input.GetActionHandle("/actions/vrime/in/click", ref _clickAction), "GetActionHandle click");
-            Check(input.GetActionHandle("/actions/vrime/in/toggle", ref _toggleAction), "GetActionHandle toggle");
-            Check(input.GetActionHandle("/actions/vrime/out/haptic", ref _hapticAction), "GetActionHandle haptic");
-            for (var i = 0; i < HandPaths.Length; i++)
-                Check(input.GetInputSourceHandle(HandPaths[i], ref _hands[i]), "GetInputSourceHandle");
-
-            _activeSets = new[]
+            catch (SteamVrException e)
             {
-                new VRActiveActionSet_t { ulActionSet = actionSet, ulRestrictedToDevice = OpenVR.k_ulInvalidInputValueHandle },
-            };
+                throw new InvalidOperationException(Describe(e.Failure), e);
+            }
+            if (IsVisible && !PlaceInFrontOfHead() && _fault is { } failure)
+                throw new InvalidOperationException(Describe(failure));
         }
 
-        public void Submit()
-        {
-            if (!_ready) return;
-            var texture = View.Texture;
-            var error = OpenVR.Overlay.SetOverlayTexture(_overlay, ref texture);
-            if (error != EVROverlayError.None) _status = ($"SetOverlayTexture failed: {error}", $"SetOverlayTexture 失败：{error}", $"SetOverlayTexture 失敗：{error}");
-        }
-
-        private void SetRaw(ulong overlay, byte[] rgba, int width, int height)
+        private static void SetRaw(ulong overlay, byte[] rgba, int width, int height)
         {
             // SetOverlayRaw copies the pixels before returning; only used for the static cursor dots.
             var pin = GCHandle.Alloc(rgba, GCHandleType.Pinned);
             try
             {
-                var error = OpenVR.Overlay.SetOverlayRaw(overlay, pin.AddrOfPinnedObject(), (uint)width, (uint)height, 4);
-                if (error != EVROverlayError.None)
-                {
-                if (error != EVROverlayError.None) _status = ($"SetOverlayRaw failed: {error}", $"SetOverlayRaw 失败：{error}", $"SetOverlayRaw 失敗：{error}");
-                }
+                SteamVrSession.Check(OpenVR.Overlay.SetOverlayRaw(overlay, pin.AddrOfPinnedObject(), (uint)width, (uint)height, 4), "SetOverlayRaw");
             }
             finally
             {
@@ -341,50 +313,35 @@ namespace Vrime.Overlay
             }
         }
 
-        private void PollEvents()
+        // Records a failed call for Status and clears it when the same call succeeds again.
+        private bool Ok(EVROverlayError error, string call)
         {
-            var ev = new VREvent_t();
-            var size = (uint)Marshal.SizeOf<VREvent_t>();
-            while (OpenVR.System.PollNextEvent(ref ev, size))
+            if (error == EVROverlayError.None)
             {
-                if ((EVREventType)ev.eventType != EVREventType.VREvent_Quit) continue;
-                if (_exitWithSteamVR)
-                {
-                    OpenVR.System.AcknowledgeQuit_Exiting();
-                    ReleaseSession(false);
-                    SteamVRQuit?.Invoke();
-                    return;
-                }
-                // Started by hand: stay in the tray. Acknowledging would promise SteamVR that this process exits.
-                _status = ("SteamVR shutting down · Waiting for restart", "SteamVR 正在关闭 · 等待重启", "SteamVR 正在關閉 · 等待重新啟動");
-                _waitingForExit = true;
-                ReleaseSession(false);
-                return;
+                if (_fault is { } fault && fault.Call == call) _fault = null;
+                return true;
             }
+            _fault = new SteamVrFailure(call, error.ToString());
+            return false;
         }
 
-        private void PlaceInFrontOfHead()
+        // False when there is no HMD pose and the keyboard was never placed; otherwise keeps the previous placement on an invalid pose.
+        private bool PlaceInFrontOfHead()
         {
-            OpenVR.System.GetDeviceToAbsoluteTrackingPose(Origin, 0f, _hmdPose);
-            if (!_hmdPose[0].bPoseIsValid) return; // keep the previous placement
-
-            // All math in OpenVR tracking space: right-handed, +Y up, the HMD looks down -Z.
-            var m = _hmdPose[0].mDeviceToAbsoluteTracking;
-            var head = new Vector3(m.m3, m.m7, m.m11);
-            var forward = new Vector3(-m.m2, 0f, -m.m10);
-            forward = forward.LengthSquared() > 1e-4f ? Vector3.Normalize(forward) : -Vector3.UnitZ;
-            _center = head + forward * (_placement.DistanceCm / 100f) - Vector3.UnitY * (_placement.DropCm / 100f);
-
-            // The overlay's visible face points along its +Z; aim it at the user, then tilt.
-            var z = -forward;
-            var y = Vector3.UnitY;
-            var tilt = _placement.TiltDegrees * MathF.PI / 180f;
-            _normal = z * MathF.Cos(tilt) + y * MathF.Sin(tilt);
-            _up = y * MathF.Cos(tilt) - z * MathF.Sin(tilt);
-            _right = Vector3.Cross(_up, _normal);
-
-            var t = Pose(_center);
-            OpenVR.Overlay.SetOverlayTransformAbsolute(_overlay, Origin, ref t);
+            OpenVR.System.GetDeviceToAbsoluteTrackingPose(SteamVrSession.Origin, 0f, _hmdPose);
+            if (_hmdPose[0].bPoseIsValid)
+            {
+                _plane = OverlayPlane.InFrontOf(_hmdPose[0].mDeviceToAbsoluteTracking, _placement);
+                _placed = true;
+                if (_fault?.Call == "GetDeviceToAbsoluteTrackingPose") _fault = null;
+            }
+            else if (!_placed)
+            {
+                _fault = new SteamVrFailure("GetDeviceToAbsoluteTrackingPose", "HMD pose unavailable");
+                return false;
+            }
+            var t = _plane.Pose(_plane.Center);
+            return Ok(OpenVR.Overlay.SetOverlayTransformAbsolute(_overlay, SteamVrSession.Origin, ref t), "SetOverlayTransformAbsolute");
         }
 
         private void PlaceCursor(int hand, Vector2? uv)
@@ -392,40 +349,25 @@ namespace Vrime.Overlay
             var cursor = _cursors[hand];
             if (uv is not { } p)
             {
-                OpenVR.Overlay.HideOverlay(cursor);
+                Ok(OpenVR.Overlay.HideOverlay(cursor), "HideOverlay cursor");
                 return;
             }
-            var heightMeters = WidthMeters * KeyboardView.Height / KeyboardView.Width;
-            // Slightly in front of the keyboard so it never z-fights with it.
-            var position = _center + _right * ((p.X - 0.5f) * WidthMeters) + _up * ((p.Y - 0.5f) * heightMeters) + _normal * 0.002f;
-            var t = Pose(position);
-            OpenVR.Overlay.SetOverlayTransformAbsolute(cursor, Origin, ref t);
-            OpenVR.Overlay.ShowOverlay(cursor);
+            var heightMeters = WidthMeters * KeyboardGeometry.Height / KeyboardGeometry.Width;
+            var t = _plane.Pose(_plane.PointAt(p, WidthMeters, heightMeters, OverlayPlane.CursorLift));
+            if (Ok(OpenVR.Overlay.SetOverlayTransformAbsolute(cursor, SteamVrSession.Origin, ref t), "SetOverlayTransformAbsolute cursor"))
+                Ok(OpenVR.Overlay.ShowOverlay(cursor), "ShowOverlay cursor");
         }
 
-        private HmdMatrix34_t Pose(Vector3 position) => new HmdMatrix34_t
+        private Vector2? Intersect(VrRay ray)
         {
-            m0 = _right.X, m1 = _up.X, m2 = _normal.X, m3 = position.X,
-            m4 = _right.Y, m5 = _up.Y, m6 = _normal.Y, m7 = position.Y,
-            m8 = _right.Z, m9 = _up.Z, m10 = _normal.Z, m11 = position.Z,
-        };
-
-        private Vector2? Intersect(int hand)
-        {
-            var pose = new InputPoseActionData_t();
-            var error = OpenVR.Input.GetPoseActionDataForNextFrame(_pointerAction, Origin, ref pose,
-                (uint)Marshal.SizeOf<InputPoseActionData_t>(), _hands[hand]);
-            if (error != EVRInputError.None || !pose.bActive || !pose.pose.bPoseIsValid) return null;
-
-            var m = pose.pose.mDeviceToAbsoluteTracking;
-            var ray = new VROverlayIntersectionParams_t
+            var parameters = new VROverlayIntersectionParams_t
             {
-                vSource = new HmdVector3_t { v0 = m.m3, v1 = m.m7, v2 = m.m11 },
-                vDirection = new HmdVector3_t { v0 = -m.m2, v1 = -m.m6, v2 = -m.m10 },
-                eOrigin = Origin,
+                vSource = new HmdVector3_t { v0 = ray.Origin.X, v1 = ray.Origin.Y, v2 = ray.Origin.Z },
+                vDirection = new HmdVector3_t { v0 = ray.Direction.X, v1 = ray.Direction.Y, v2 = ray.Direction.Z },
+                eOrigin = SteamVrSession.Origin,
             };
             var hit = new VROverlayIntersectionResults_t();
-            if (!OpenVR.Overlay.ComputeOverlayIntersection(_overlay, ref ray, ref hit)) return null;
+            if (!OpenVR.Overlay.ComputeOverlayIntersection(_overlay, ref parameters, ref hit)) return null;
             return new Vector2(hit.vUVs.v0, hit.vUVs.v1);
         }
 
@@ -444,23 +386,6 @@ namespace Vrime.Overlay
                 rgba[i + 3] = (byte)(Math.Clamp(r - d, 0f, 1f) * 255); // 1px anti-aliased edge
             }
             return rgba;
-        }
-
-        private static bool IsDown(ulong action, ulong restrictTo)
-        {
-            var data = new InputDigitalActionData_t();
-            var error = OpenVR.Input.GetDigitalActionData(action, ref data, (uint)Marshal.SizeOf<InputDigitalActionData_t>(), restrictTo);
-            return error == EVRInputError.None && data.bActive && data.bState;
-        }
-
-        private static void Check(EVROverlayError error, string call)
-        {
-            if (error != EVROverlayError.None) throw new InvalidOperationException(call + Ui.T(" failed: ", " 失败：", " 失敗：") + error);
-        }
-
-        private static void Check(EVRInputError error, string call)
-        {
-            if (error != EVRInputError.None) throw new InvalidOperationException(call + Ui.T(" failed: ", " 失败：", " 失敗：") + error);
         }
     }
 }

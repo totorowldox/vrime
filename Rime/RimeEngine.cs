@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 namespace Vrime.Rime
 {
     public enum RimeEngineState { Stopped, Starting, Deploying, Ready, Failed }
+    internal enum RimeFailure { None, Deployment, Session }
 
     public readonly struct RimeCandidateItem
     {
@@ -23,20 +25,33 @@ namespace Vrime.Rime
         }
     }
 
-    /// <summary>Managed copy of the session state after the last key or selection.</summary>
+    /// <summary>Read-only view of the latest session state, reused between keys.</summary>
     public sealed class RimeSnapshot
     {
-        internal string SchemaId = "";
+        private readonly List<RimeCandidateItem> _candidates = new();
+        internal RimeSnapshot() => Candidates = _candidates.AsReadOnly();
+        internal int Version { get; private set; }
+        internal string SchemaId { get; set; } = "";
         internal bool InSwitcher => SchemaId == ".default";
-        public string SchemaName = "";
-        public bool IsAsciiMode;
-        public bool IsComposing;
-        public string Preedit = "";
-        public int CaretIndex;
-        public readonly List<RimeCandidateItem> Candidates = new List<RimeCandidateItem>();
-        public int HighlightedIndex;
-        public int PageNo;
-        public bool IsLastPage;
+        public string SchemaName { get; internal set; } = "";
+        public bool IsAsciiMode { get; internal set; }
+        public bool IsComposing { get; internal set; }
+        public string Preedit { get; internal set; } = "";
+        public int CaretIndex { get; internal set; }
+        public IReadOnlyList<RimeCandidateItem> Candidates { get; }
+        public int HighlightedIndex { get; internal set; }
+        public int PageNo { get; internal set; }
+        public bool IsLastPage { get; internal set; }
+
+        internal List<RimeCandidateItem> BeginRefresh()
+        {
+            Version++;
+            _candidates.Clear();
+            Preedit = "";
+            CaretIndex = HighlightedIndex = PageNo = 0;
+            IsLastPage = true;
+            return _candidates;
+        }
     }
 
     /// <summary>
@@ -56,6 +71,7 @@ namespace Vrime.Rime
 
         public RimeEngineState State { get; private set; } = RimeEngineState.Stopped;
         public string Error { get; private set; }
+        internal RimeFailure Failure { get; private set; }
         public string LastNotification { get; private set; }
         public RimeSnapshot Snapshot { get; } = new RimeSnapshot();
 
@@ -64,7 +80,7 @@ namespace Vrime.Rime
         private UIntPtr _session;
 
         /// <summary>Mirrors the Weasel config, loads librime and starts deployment in the background.</summary>
-        public void Start(string userDataDir, string logDir)
+        public void Start(string userDataDir, string logDir, string version)
         {
             if (State != RimeEngineState.Stopped)
                 throw new InvalidOperationException($"RimeEngine already started (state {State}).");
@@ -72,6 +88,7 @@ namespace Vrime.Rime
             State = RimeEngineState.Starting;
             _startTask = Task.Run(() =>
             {
+                Directory.CreateDirectory(logDir);
                 var weasel = WeaselInstall.Find();
                 RimeConfigMirror.Sync(weasel.UserDataDir, userDataDir);
                 weasel.LoadRimeDll();
@@ -85,7 +102,7 @@ namespace Vrime.Rime
                     user_data_dir = Utf8(userDataDir),
                     distribution_name = Utf8("vrime"),
                     distribution_code_name = Utf8("vrime"),
-                    distribution_version = Utf8(VrimeController.Version),
+                    distribution_version = Utf8(version),
                     app_name = Utf8("rime.vrime"),
                     min_log_level = 1,
                     log_dir = Utf8(logDir),
@@ -111,7 +128,7 @@ namespace Vrime.Rime
             {
                 LastNotification = $"{n.Key}: {n.Value}";
                 if (n is {Key: "deploy", Value: "failure"})
-                    Error = Ui.T("Rime deployment failed; check the log directory.", "Rime 部署失败，请查看日志。", "Rime 部署失敗，請查看記錄檔。");
+                    Failure = RimeFailure.Deployment;
             }
 
             if (State == RimeEngineState.Starting && _startTask.IsCompleted)
@@ -131,7 +148,7 @@ namespace Vrime.Rime
                 if (_session == UIntPtr.Zero)
                 {
                     State = RimeEngineState.Failed;
-                    Error = Ui.T("RimeCreateSession failed.", "无法创建 Rime 会话。", "無法建立 Rime 工作階段。");
+                    Failure = RimeFailure.Session;
                     return;
                 }
                 State = RimeEngineState.Ready;
@@ -202,8 +219,9 @@ namespace Vrime.Rime
             State = RimeEngineState.Stopped;
         }
 
-        internal bool OpenSwitcher()
+        internal bool OpenSwitcher(out string commit)
         {
+            commit = null;
             if (State != RimeEngineState.Ready || RimeNative.RimeConfigOpen("default", out var config) == 0)
                 return false;
             try
@@ -221,7 +239,7 @@ namespace Vrime.Rime
                         _ => -1,
                     };
                     if (mask < 0) continue;
-                    ProcessKey(mask == 0 ? RimeKeys.F1 + 3 : '`', mask, out _);
+                    ProcessKey(mask == 0 ? RimeKeys.F1 + 3 : '`', mask, out commit);
                     return Snapshot.InSwitcher;
                 }
             }
@@ -251,12 +269,7 @@ namespace Vrime.Rime
                 RimeNative.RimeFreeStatus(ref status);
             }
 
-            s.Preedit = "";
-            s.CaretIndex = 0;
-            s.Candidates.Clear();
-            s.HighlightedIndex = 0;
-            s.PageNo = 0;
-            s.IsLastPage = true;
+            var candidates = s.BeginRefresh();
 
             var ctx = new RimeNative.RimeContext { data_size = RimeNative.DataSize<RimeNative.RimeContext>() };
             if (RimeNative.RimeGetContext(_session, ref ctx) == RimeNative.False) return;
@@ -284,7 +297,7 @@ namespace Vrime.Rime
                     label = selectKeys[i].ToString();
                 else
                     label = ((i + 1) % 10).ToString();
-                s.Candidates.Add(new RimeCandidateItem(label, RimeNative.FromUtf8(c.text) ?? "", RimeNative.FromUtf8(c.comment) ?? ""));
+                candidates.Add(new RimeCandidateItem(label, RimeNative.FromUtf8(c.text) ?? "", RimeNative.FromUtf8(c.comment) ?? ""));
             }
             s.HighlightedIndex = menu.highlighted_candidate_index;
             s.PageNo = menu.page_no;

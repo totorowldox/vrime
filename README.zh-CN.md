@@ -97,6 +97,8 @@ OSC 默认发往本机。只将目标改为可信主机，因为它会收到输�
 | `Rime\user\` | 配置镜像、部署结果和 vrime 自己的用户词库 |
 | `Rime\logs\` | Rime 日志 |
 
+源目录与镜像目录不能互相嵌套，路径中不能包含符号链接或目录联接。同步时会跳过源目录中的链接。
+
 同步时会跳过 `build/`、`sync/`、`*.userdb`、`installation.yaml`、`user.yaml` 和 `*.zip`。不小于 16 MiB 的文件会优先使用硬链接。请勿直接修改镜像：改动可能在下次启动时被覆盖，也可能通过硬链接影响原文件。
 
 ## 常见问题
@@ -115,6 +117,7 @@ OSC 默认发往本机。只将目标改为可信主机，因为它会收到输�
 
 ```powershell
 dotnet build -c Release
+dotnet run --project Tests/Vrime.Tests.csproj -c Release
 .\bin\Release\net10.0-windows\vrime.exe
 ```
 

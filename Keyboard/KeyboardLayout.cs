@@ -3,13 +3,15 @@ using Vrime.Rime;
 
 namespace Vrime.Keyboard
 {
-    public enum KeyKind
+    internal enum KeyKind
     {
         Char,
         Keysym,
         Shift,
         CapsLock,
         AsciiToggle,
+        /// <summary>Opens Rime's schema switcher through the engine; no keysym is synthesized.</summary>
+        Switcher,
         Send,
         Clear,
         Hide,
@@ -17,7 +19,7 @@ namespace Vrime.Keyboard
         Paste,
     }
 
-    public sealed class KeyDef
+    internal sealed class KeyDef
     {
         public KeyKind Kind;
         public string Label;
@@ -29,9 +31,13 @@ namespace Vrime.Keyboard
     }
 
     /// <summary>US ANSI rows with a custom chatbox bottom row.</summary>
-    public static class KeyboardLayout
+    internal static class KeyboardLayout
     {
         public const float RowUnits = 15f;
+
+        internal static readonly KeyDef CopyKey = Special(KeyKind.Copy, "Copy", 1f);
+        internal static readonly KeyDef PasteKey = Special(KeyKind.Paste, "Paste", 1f);
+        internal static readonly KeyDef DeleteKey = Sym("Del", RimeKeys.Delete, 1f);
 
         public static readonly IReadOnlyList<IReadOnlyList<KeyDef>> Rows = new[]
         {
@@ -47,7 +53,7 @@ namespace Vrime.Keyboard
                 Special(KeyKind.AsciiToggle, "中", 1.5f),
                 Sym("←", RimeKeys.Left, 1f),
                 Sym("→", RimeKeys.Right, 1f),
-                Sym("Rime", RimeKeys.F1 + 3, 1.5f),
+                Special(KeyKind.Switcher, "Rime", 1.5f),
                 Sym("", RimeKeys.Space, 4.5f),
                 Special(KeyKind.Clear, "Clear", 1.5f),
                 Special(KeyKind.Send, "Send", 2f),

@@ -129,8 +129,9 @@ Under `%LOCALAPPDATA%\vrime\`:
 | `Rime\logs\` | Rime diagnostics |
 
 The mirror excludes `build/`, `sync/`, `*.userdb`, `installation.yaml`, `user.yaml`, and
-`*.zip`. Files of 16 MiB or more are hard-linked when possible. Don't edit the mirror:
-changes can be overwritten on startup or affect the original file through a hard link.
+`*.zip`. Use separate, non-nested directories without symlinks or junctions in either root
+path. Linked entries inside the source are skipped. Files of 16 MiB or more are hard-linked
+when possible. Don't edit the mirror: changes can affect the original through a hard link.
 
 ## Troubleshooting
 
@@ -149,6 +150,7 @@ From the repository root in PowerShell:
 
 ```powershell
 dotnet build -c Release
+dotnet run --project Tests/Vrime.Tests.csproj -c Release
 .\bin\Release\net10.0-windows\vrime.exe
 ```
 
@@ -171,12 +173,13 @@ as a GitHub Release. Only push a version tag when you intend to publish.
 | Path | Contents |
 | --- | --- |
 | `Rime/` | librime P/Invoke bindings, engine wrapper, Weasel lookup, config mirror, keysyms |
-| `Keyboard/` | Keyboard layout, DirectWrite text and desktop surface |
-| `Overlay/` | DirectX rendering, OpenVR overlay, controller input, placement |
-| `Output/` | VRChat OSC chatbox sender |
-| `Program.cs` | Desktop mirror, mouse and physical keyboard input |
-| `SettingsWindow.cs`, `Settings.cs` | Desktop settings dialog, validation, and persistence |
-| `VrimeController.cs` | Message buffer tying Rime, the views and output together |
+| `Core/`, `Application/` | Message editing, input routing, chat session and settings coordination |
+| `Keyboard/` | Key layout, pointer interaction and shared keyboard drawing |
+| `Overlay/` | SteamVR connection, controller input and overlay presentation |
+| `Output/` | VRChat chatbox policy and OSC transport |
+| `Program.cs`, `Desktop/` | App lifetime, tray, desktop keyboard, settings dialog and physical input |
+| `Settings.cs` | Preferences, validation and persistence |
+| `Tests/` | Dependency-free behavior tests; no headset, Weasel or VRChat needed |
 | `OpenVR/` | OpenVR v2.15.6 C# bindings and `openvr_api.dll` |
 | `SteamVR/` | SteamVR action manifest, default bindings and app manifest |
 

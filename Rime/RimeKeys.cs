@@ -1,5 +1,3 @@
-using System.Windows.Input;
-
 namespace Vrime.Rime
 {
     /// <summary>X11 keysyms and modifier masks as expected by RimeProcessKey.</summary>
@@ -36,18 +34,5 @@ namespace Vrime.Rime
 
         /// <summary>Printable ASCII maps 1:1 onto Latin-1 keysyms.</summary>
         public static bool IsPrintableAscii(int c) => c >= 0x20 && c <= 0x7e;
-
-        public static int FromKey(Key key) => key switch
-        {
-            Key.Back => BackSpace, Key.Tab => Tab, Key.Return => Return,
-            Key.Escape => Escape, Key.Delete => Delete, Key.Home => Home, Key.End => End,
-            Key.Left => Left, Key.Right => Right, Key.Up => Up, Key.Down => Down,
-            Key.PageUp => PageUp, Key.PageDown => PageDown,
-            Key.LeftShift => ShiftL, Key.RightShift => ShiftR,
-            Key.LeftCtrl => ControlL, Key.RightCtrl => ControlR,
-            Key.LeftAlt => AltL, Key.RightAlt => AltR, Key.CapsLock => CapsLock,
-            >= Key.F1 and <= Key.F12 => F1 + (key - Key.F1),
-            _ => 0,
-        };
     }
 }

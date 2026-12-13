@@ -9,7 +9,6 @@ using Vortice.Direct3D11;
 using Vortice.DirectWrite;
 using Vortice.DXGI;
 using Vortice.Mathematics;
-using Vrime.Keyboard;
 
 namespace Vrime.Overlay;
 
@@ -17,6 +16,7 @@ namespace Vrime.Overlay;
 internal sealed class OverlayTexture : IDisposable
 {
     private const Format Format = Vortice.DXGI.Format.B8G8R8A8_UNorm;
+    private readonly uint _width, _height;
     private readonly IDXGIFactory2 _factory;
     private readonly ID3D11Device _device;
     private readonly ID3D11DeviceContext _context;
@@ -28,8 +28,10 @@ internal sealed class OverlayTexture : IDisposable
 
     internal Texture_t Handle => new() { handle = _texture.NativePointer, eType = ETextureType.DirectX, eColorSpace = EColorSpace.Gamma };
 
-    internal OverlayTexture(int adapterIndex)
+    internal OverlayTexture(int adapterIndex, uint width, uint height)
     {
+        _width = width;
+        _height = height;
         try
         {
             _factory = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
@@ -41,7 +43,7 @@ internal sealed class OverlayTexture : IDisposable
                 D3D11.D3D11CreateDevice(adapter, driver, DeviceCreationFlags.BgraSupport, null,
                     out _device, out _context).CheckError();
             }
-            _texture = _device.CreateTexture2D(new Texture2DDescription(Format, KeyboardView.Width, KeyboardView.Height,
+            _texture = _device.CreateTexture2D(new Texture2DDescription(Format, width, height,
                 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
             using var factory = D2D1.D2D1CreateFactory<ID2D1Factory>();
             using var surface = _texture.QueryInterface<IDXGISurface>();
@@ -66,7 +68,7 @@ internal sealed class OverlayTexture : IDisposable
         _chain = null;
         if (hwnd == 0) return;
         // DXGI scales the fixed keyboard surface to the child window on resize.
-        var desc = new SwapChainDescription1(KeyboardView.Width, KeyboardView.Height, Format, false,
+        var desc = new SwapChainDescription1(_width, _height, Format, false,
             Usage.RenderTargetOutput, 2, Scaling.Stretch, SwapEffect.FlipDiscard);
         _chain = _factory.CreateSwapChainForHwnd(_device, hwnd, desc);
         _buffer = _chain.GetBuffer<ID3D11Texture2D>(0);

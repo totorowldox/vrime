@@ -11,7 +11,7 @@ namespace Vrime;
 
 internal sealed class SettingsWindow : Window
 {
-    private readonly VrimeController _controller;
+    private readonly SettingsCoordinator _preferences;
     private readonly VrOverlay _overlay;
     private readonly ComboBox _language = new();
     private readonly ComboBox _legends = new();
@@ -23,11 +23,11 @@ internal sealed class SettingsWindow : Window
     private readonly TextBlock _error = new() { Foreground = Brushes.LightSalmon, TextWrapping = TextWrapping.Wrap };
     private bool? _initialStartup;
 
-    public SettingsWindow(VrimeController controller, VrOverlay overlay)
+    public SettingsWindow(SettingsCoordinator preferences, VrOverlay overlay)
     {
-        _controller = controller;
+        _preferences = preferences;
         _overlay = overlay;
-        Title = $"{Ui.Settings}  ·  vrime {VrimeController.Version}";
+        Title = $"{Ui.Settings}  ·  vrime {Program.Version}";
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Width = 568;
         MinWidth = 490;
@@ -139,7 +139,7 @@ internal sealed class SettingsWindow : Window
         RefreshStartup();
         overlay.ConnectionChanged += RefreshStartup;
         Closed += (_, _) => overlay.ConnectionChanged -= RefreshStartup;
-        Populate(controller.Current, _initialStartup);
+        Populate(preferences.Current, _initialStartup);
     }
 
     private static TextBox Field() => new() { VerticalContentAlignment = VerticalAlignment.Center };
@@ -185,9 +185,7 @@ internal sealed class SettingsWindow : Window
                     TiltDegrees = (int)_tilt.Value, CursorMm = (int)_cursor.Value,
                 },
             };
-            next.Validate();
-            _controller.Apply(next, _overlay);
-            if (_startup.IsChecked is bool start && start != _initialStartup) _overlay.SetAutoLaunch(start);
+            _preferences.Apply(next, _overlay, _startup.IsChecked != _initialStartup ? _startup.IsChecked : null);
             DialogResult = true;
         }
         catch (Exception e) when (e is FormatException or SocketException or IOException or UnauthorizedAccessException or InvalidOperationException)

@@ -45,8 +45,8 @@ internal sealed class DesktopSurface : HwndHost
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        double scale = Math.Min(finalSize.Width / KeyboardView.Width, finalSize.Height / KeyboardView.Height);
-        return base.ArrangeOverride(new Size(KeyboardView.Width * scale, KeyboardView.Height * scale));
+        double scale = Math.Min(finalSize.Width / KeyboardGeometry.Width, finalSize.Height / KeyboardGeometry.Height);
+        return base.ArrangeOverride(new Size(KeyboardGeometry.Width * scale, KeyboardGeometry.Height * scale));
     }
 
     internal void ClearMouse()
