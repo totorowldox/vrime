@@ -68,7 +68,9 @@ namespace Vrime.Overlay
         private Vector3 _center, _right, _up, _normal;
 
         public bool IsVisible { get; private set; }
-        public string Status { get; private set; } = "SteamVR not started";
+        private (string English, string Simplified, string Traditional) _status =
+            ("SteamVR not started", "SteamVR 未启动", "SteamVR 尚未啟動");
+        public string Status => Ui.T(_status.English, _status.Simplified, _status.Traditional);
 
         internal VrOverlay(VrimeController controller, bool exitWithSteamVR)
         {
@@ -98,7 +100,7 @@ namespace Vrime.Overlay
             }
             if (_server == null)
             {
-                Status = "Waiting for SteamVR · Desktop keyboard available";
+                _status = ("Waiting for SteamVR · Desktop keyboard available", "等待 SteamVR · 可使用桌面键盘", "等待 SteamVR · 可使用桌面鍵盤");
                 return;
             }
 
@@ -106,7 +108,7 @@ namespace Vrime.Overlay
             OpenVR.Init(ref initError, EVRApplicationType.VRApplication_Overlay);
             if (initError != EVRInitError.None)
             {
-                Status = $"SteamVR unavailable ({initError}); retrying";
+                _status = ($"SteamVR unavailable ({initError}); retrying", $"SteamVR 不可用（{initError}），正在重试", $"SteamVR 無法使用（{initError}），正在重試");
                 return;
             }
 
@@ -122,13 +124,14 @@ namespace Vrime.Overlay
             }
             catch (Exception e)
             {
-                Status = $"{e.Message} · Retrying";
+                _status = ($"{e.Message} · Retrying", $"{e.Message} · 正在重试", $"{e.Message} · 正在重試");
                 ReleaseSession(true);
                 return;
             }
 
             _ready = true;
-            Status = "SteamVR ready; double-press the left B/Y/menu button to open";
+            _status = ("SteamVR ready; double-press the left B/Y/menu button to open",
+                "SteamVR 已就绪，双击左手柄 B/Y/菜单键打开键盘", "SteamVR 已就緒，按兩下左手控制器的 B/Y/選單鍵開啟鍵盤");
             ConnectionChanged?.Invoke();
         }
 
@@ -171,7 +174,7 @@ namespace Vrime.Overlay
             }
             if (_server.HasExited)
             {
-                Status = "SteamVR disconnected · Waiting for SteamVR";
+                _status = ("SteamVR disconnected · Waiting for SteamVR", "SteamVR 已断开 · 等待连接", "SteamVR 已中斷連線 · 等待連線");
                 ReleaseSession(false);
                 return;
             }
@@ -256,7 +259,8 @@ namespace Vrime.Overlay
         {
             var error = OpenVR.Applications.SetApplicationAutoLaunch(AppKey, enabled);
             if (error != EVRApplicationError.None)
-                throw new InvalidOperationException($"Other settings saved. SteamVR startup update failed: {error}");
+                throw new InvalidOperationException(Ui.T("Other settings saved. SteamVR startup update failed: ",
+                    "其他设置已保存，SteamVR 启动设置更新失败：", "其他設定已儲存，SteamVR 啟動設定更新失敗：") + error);
         }
 
         internal void ApplyPlacement(Placement next)
@@ -264,9 +268,9 @@ namespace Vrime.Overlay
             if (next == _placement) return;
             _placement = next;
             if (!_ready) return;
-            Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, WidthMeters), "Keyboard width");
+            Check(OpenVR.Overlay.SetOverlayWidthInMeters(_overlay, WidthMeters), Ui.KeyboardWidth);
             foreach (var cursor in _cursors)
-                Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, next.CursorMm / 1000f), "Cursor diameter");
+                Check(OpenVR.Overlay.SetOverlayWidthInMeters(cursor, next.CursorMm / 1000f), Ui.CursorDiameter);
             if (IsVisible) PlaceInFrontOfHead();
         }
 
@@ -316,7 +320,7 @@ namespace Vrime.Overlay
             if (!_ready) return;
             var texture = View.Texture;
             var error = OpenVR.Overlay.SetOverlayTexture(_overlay, ref texture);
-            if (error != EVROverlayError.None) Status = $"SetOverlayTexture failed: {error}";
+            if (error != EVROverlayError.None) _status = ($"SetOverlayTexture failed: {error}", $"SetOverlayTexture 失败：{error}", $"SetOverlayTexture 失敗：{error}");
         }
 
         private void SetRaw(ulong overlay, byte[] rgba, int width, int height)
@@ -328,7 +332,7 @@ namespace Vrime.Overlay
                 var error = OpenVR.Overlay.SetOverlayRaw(overlay, pin.AddrOfPinnedObject(), (uint)width, (uint)height, 4);
                 if (error != EVROverlayError.None)
                 {
-                    Status = $"SetOverlayRaw failed: {error}";
+                if (error != EVROverlayError.None) _status = ($"SetOverlayRaw failed: {error}", $"SetOverlayRaw 失败：{error}", $"SetOverlayRaw 失敗：{error}");
                 }
             }
             finally
@@ -352,7 +356,7 @@ namespace Vrime.Overlay
                     return;
                 }
                 // Started by hand: stay in the tray. Acknowledging would promise SteamVR that this process exits.
-                Status = "SteamVR shutting down · Waiting for restart";
+                _status = ("SteamVR shutting down · Waiting for restart", "SteamVR 正在关闭 · 等待重启", "SteamVR 正在關閉 · 等待重新啟動");
                 _waitingForExit = true;
                 ReleaseSession(false);
                 return;
@@ -451,12 +455,12 @@ namespace Vrime.Overlay
 
         private static void Check(EVROverlayError error, string call)
         {
-            if (error != EVROverlayError.None) throw new InvalidOperationException($"{call} failed: {error}");
+            if (error != EVROverlayError.None) throw new InvalidOperationException(call + Ui.T(" failed: ", " 失败：", " 失敗：") + error);
         }
 
         private static void Check(EVRInputError error, string call)
         {
-            if (error != EVRInputError.None) throw new InvalidOperationException($"{call} failed: {error}");
+            if (error != EVRInputError.None) throw new InvalidOperationException(call + Ui.T(" failed: ", " 失败：", " 失敗：") + error);
         }
     }
 }

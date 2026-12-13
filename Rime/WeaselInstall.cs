@@ -22,7 +22,8 @@ namespace Vrime.Rime
             var root = ReadRegistryString(HKEY_LOCAL_MACHINE, @"SOFTWARE\WOW6432Node\Rime\Weasel", "WeaselRoot")
                        ?? ReadRegistryString(HKEY_LOCAL_MACHINE, @"SOFTWARE\Rime\Weasel", "WeaselRoot");
             if (string.IsNullOrEmpty(root) || !File.Exists(Path.Combine(root, "rime.dll")))
-                throw new InvalidOperationException("Weasel not found: install 小狼毫 or check HKLM\\SOFTWARE\\WOW6432Node\\Rime\\Weasel\\WeaselRoot.");
+                throw new InvalidOperationException(Ui.T("Weasel not found: install 小狼毫 or check ",
+                    "找不到小狼毫，请安装小狼毫或检查 ", "找不到小狼毫，請安裝小狼毫或檢查 ") + @"HKLM\SOFTWARE\WOW6432Node\Rime\Weasel\WeaselRoot");
 
             var userDir = ReadRegistryString(HKEY_CURRENT_USER, @"Software\Rime\Weasel", "RimeUserDir");
             if (string.IsNullOrEmpty(userDir))
@@ -35,7 +36,7 @@ namespace Vrime.Rime
         public void LoadRimeDll()
         {
             if (LoadLibraryExW(RimeDll, IntPtr.Zero, LOAD_WITH_ALTERED_SEARCH_PATH) == IntPtr.Zero)
-                throw new InvalidOperationException($"LoadLibrary failed for {RimeDll}: Win32 error {Marshal.GetLastWin32Error()}");
+                throw new InvalidOperationException(Ui.T("LoadLibrary failed for ", "加载失败：", "載入失敗：") + $"{RimeDll} (Win32: {Marshal.GetLastWin32Error()})");
         }
 
         private static readonly IntPtr HKEY_CURRENT_USER = new IntPtr(unchecked((int)0x80000001));

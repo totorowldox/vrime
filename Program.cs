@@ -51,10 +51,18 @@ internal static class Program
         };
         timer.Start();
         using var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Desktop keyboard", null, (_, _) => ShowDesktop());
-        menu.Items.Add("Settings", null, (_, _) => ShowSettings());
+        var desktopItem = menu.Items.Add("", null, (_, _) => ShowDesktop());
+        var settingsItem = menu.Items.Add("", null, (_, _) => ShowSettings());
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => app.Shutdown());
+        var exitItem = menu.Items.Add("", null, (_, _) => app.Shutdown());
+        void UpdateMenu()
+        {
+            desktopItem.Text = Ui.T("Desktop keyboard", "桌面键盘", "桌面鍵盤");
+            settingsItem.Text = Ui.Settings;
+            exitItem.Text = Ui.T("Exit", "退出", "結束");
+        }
+        UpdateMenu();
+        menu.Opening += (_, _) => UpdateMenu();
         using var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
         using var tray = new Forms.NotifyIcon
         {
@@ -105,6 +113,7 @@ internal sealed class MainWindow : Window
     private readonly VrOverlay _overlay;
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
     private readonly Button _toggle = new() { MinWidth = 120, Focusable = false };
+    private readonly Button _settings = new() { MinWidth = 92, Focusable = false, Margin = new Thickness(8, 0, 0, 0) };
     private readonly System.Windows.Shapes.Ellipse _indicator = new() { Width = 8, Height = 8 };
 
     public MainWindow(VrimeController controller, VrOverlay overlay, Action showSettings)
@@ -125,10 +134,9 @@ internal sealed class MainWindow : Window
         var toolbar = new DockPanel { Margin = new Thickness(14, 9, 14, 9) };
         _toggle.IsEnabled = overlay.Ready;
         _toggle.Click += (_, _) => { if (overlay.IsVisible) overlay.Hide(); else overlay.Show(); };
-        var settings = new Button { Content = "Settings", MinWidth = 92, Focusable = false, Margin = new Thickness(8, 0, 0, 0) };
-        settings.Click += (_, _) => showSettings();
-        DockPanel.SetDock(settings, Dock.Right);
-        toolbar.Children.Add(settings);
+        _settings.Click += (_, _) => showSettings();
+        DockPanel.SetDock(_settings, Dock.Right);
+        toolbar.Children.Add(_settings);
         DockPanel.SetDock(_toggle, Dock.Right);
         toolbar.Children.Add(_toggle);
         toolbar.Children.Add(_indicator);
@@ -168,7 +176,9 @@ internal sealed class MainWindow : Window
             _toggle.IsEnabled = _overlay.Ready;
             _indicator.Fill = _overlay.Ready ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
         }
-        string label = _overlay.IsVisible ? "Hide overlay" : "Show overlay";
+        if (_settings.Content as string != Ui.Settings) _settings.Content = Ui.Settings;
+        string label = _overlay.IsVisible ? Ui.T("Hide overlay", "隐藏浮窗", "隱藏浮動鍵盤")
+            : Ui.T("Show overlay", "显示浮窗", "顯示浮動鍵盤");
         if (_toggle.Content as string != label) _toggle.Content = label;
     }
 

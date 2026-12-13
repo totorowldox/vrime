@@ -48,9 +48,9 @@ namespace Vrime.Keyboard
                 Sym("←", RimeKeys.Left, 1f),
                 Sym("→", RimeKeys.Right, 1f),
                 Sym("", RimeKeys.Space, 6f),
-                Special(KeyKind.Clear, "清空", 1.5f),
-                Special(KeyKind.Send, "发送", 2f),
-                Special(KeyKind.Hide, "隐藏", 2f),
+                Special(KeyKind.Clear, "Clear", 1.5f),
+                Special(KeyKind.Send, "Send", 2f),
+                Special(KeyKind.Hide, "Hide", 2f),
             }),
         };
 

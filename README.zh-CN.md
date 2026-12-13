@@ -1,6 +1,6 @@
 # <img src="docs/images/logo.svg" width="288" alt="vrime">
 
-[English](README.md) · 简体中文 · [下载发布版](https://github.com/totorowldox/vrime/releases) · [Windows 构建](https://github.com/totorowldox/vrime/actions/workflows/windows.yml)
+[English](README.md) · 简体中文 · [繁體中文](README.zh-TW.md) · [下载发布版](https://github.com/totorowldox/vrime/releases) · [Windows 构建](https://github.com/totorowldox/vrime/actions/workflows/windows.yml)
 
 在 VRChat 里用自己熟悉的 [Rime](https://rime.im) 方案打中文。vrime 在 SteamVR 中显示虚拟键盘和候选词，通过 OSC 把消息发送到 VRChat 聊天框。
 
@@ -18,14 +18,14 @@ vrime 使用[小狼毫](https://github.com/rime/weasel)自带的 Rime 引擎。�
 
 从 [GitHub Releases](https://github.com/totorowldox/vrime/releases) 下载 `vrime-vX.Y.Z-win-x64.zip`，完整解压到固定目录，然后运行 `vrime.exe`。压缩包已包含 .NET 运行时，不包含小狼毫。尚未发布的版本可[从源码构建](#从源码构建)。
 
-启动后，vrime 会驻留在 Windows 系统托盘。双击托盘图标打开桌面键盘，右键菜单提供 **Desktop keyboard**（桌面键盘）、**Settings**（设置）和 **Exit**（退出）。关闭或最小化窗口只会隐藏键盘。再次运行程序会打开已有实例。
+启动后，vrime 会驻留在 Windows 系统托盘。双击托盘图标打开桌面键盘，右键菜单提供 **桌面键盘**、**设置**和 **退出**。关闭或最小化窗口只会隐藏键盘。再次运行程序会打开已有实例。
 
 SteamVR 和 vrime 的启动顺序不限。SteamVR 退出后，vrime 会留在后台等待重新连接。发布版将 .NET 和 OpenVR 打包到 `vrime.exe` 中，启动时会将原生库解压到 .NET 缓存目录。请将 `SteamVR` 文件夹保留在程序旁边，以便 SteamVR 读取应用清单和手柄绑定。
 
 ## 发送第一条消息
 
 1. 等待键盘下方显示当前 Rime 方案名称。
-2. 在桌面工具栏点击 **Show overlay**，或双击左手柄的 **B**（Index）、**Y**（Touch）或**菜单键**（Vive）。再次双击可隐藏键盘。
+2. 在桌面工具栏点击 **显示浮窗**，或双击左手柄的 **B**（Index）、**Y**（Touch）或**菜单键**（Vive）。再次双击可隐藏键盘。
 3. 用任一手柄指向按键，扣动扳机输入。候选栏上方的蓝色文字是尚未上屏的编码。选中候选词后，文字会插入顶部消息区。
 4. 点击**发送**。没有正在输入的编码时，也可以按回车发送。
 
@@ -59,12 +59,13 @@ SteamVR 和 vrime 的启动顺序不限。SteamVR 退出后，vrime 会留在后
 
 ## 设置
 
-从托盘或桌面工具栏打开 **Settings**。点击 **Apply** 保存并立即应用，**Restore defaults** 恢复表单默认值，**Cancel** 放弃未应用的修改。
+从托盘或桌面工具栏打开 **设置**。点击 **应用** 保存并立即应用，**恢复默认设置** 恢复表单默认值，**取消** 放弃未应用的修改。
 
 | 分组 | 默认值 | 说明 |
 | --- | --- | --- |
+| 界面 → 语言 | 跟随 Windows | 可选 English、简体中文或繁體中文。应用后立即更新界面和键盘按钮，不影响 Rime 方案或输出文字。 |
 | VRChat OSC | `127.0.0.1:9000`，提示音开启，发送间隔 1.5 秒 | 修改目标主机、UDP 端口、提示音和发送间隔 |
-| Keyboard in VR | 宽 75 厘米，前方 70 厘米，低于视线 30 厘米，倾角 30°，光标直径 15 毫米 | 应用修改时会根据头显位置重新摆放已显示的键盘 |
+| VR 键盘 | 宽 75 厘米，前方 70 厘米，低于视线 30 厘米，倾角 30°，光标直径 15 毫米 | 应用修改时会根据头显位置重新摆放已显示的键盘 |
 | SteamVR | 首次注册时开启自动启动 | 仅在连接 SteamVR 后可修改 |
 
 OSC 默认发往本机。只将目标改为可信主机，因为它会收到输入状态（`/chatbox/typing`）和已发送的消息（`/chatbox/input`）。
@@ -85,7 +86,7 @@ OSC 默认发往本机。只将目标改为可信主机，因为它会收到输�
 
 | 路径 | 内容 |
 | --- | --- |
-| `settings.json` | OSC 和 VR 键盘设置 |
+| `settings.json` | 语言、OSC 和 VR 键盘设置 |
 | `Rime\user\` | 配置镜像、部署结果和 vrime 自己的用户词库 |
 | `Rime\logs\` | Rime 日志 |
 
@@ -95,9 +96,9 @@ OSC 默认发往本机。只将目标改为可信主机，因为它会收到输�
 
 | 问题 | 排查方法 |
 | --- | --- |
-| **Show overlay** 不可用 | 启动 SteamVR，等待几秒，再查看桌面工具栏的连接状态。 |
+| **显示浮窗** 不可用 | 启动 SteamVR，等待几秒，再查看桌面工具栏的连接状态。 |
 | 没有中文候选词 | 确认小狼毫可用，切换到「中」，检查键盘下方的状态信息。 |
-| VRChat 没有显示消息 | 确认 OSC 已开启、目标地址正确。**Sent** 仅表示已发出 UDP 数据包。 |
+| VRChat 没有显示消息 | 确认 OSC 已开启、目标地址正确。**已发送** 仅表示已发出 UDP 数据包。 |
 | 发送过快 | 消息会保留，等待发送间隔后再次点击发送。 |
 | 字符显示为方框 | 在 Windows 可选功能中安装对应的补充字体。缺字不影响发送的文本。 |
 

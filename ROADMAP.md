@@ -23,7 +23,7 @@
 - [x] Add a branded application icon and version information.
 - [x] Add screenshots and a short demonstration GIF to the README.
 - [x] Write a Simplified Chinese README.
-- [ ] Add a Traditional Chinese interface and README.
+- [x] Add a Traditional Chinese interface and README.
 - [x] Choose a project license and document third-party notices for distribution.
 
 ## Priority 2 — Improve typing in VR

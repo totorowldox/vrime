@@ -1,6 +1,6 @@
 # <img src="docs/images/logo.svg" width="288" alt="vrime">
 
-English · [简体中文](README.zh-CN.md) · [Releases](https://github.com/totorowldox/vrime/releases) · [Windows builds](https://github.com/totorowldox/vrime/actions/workflows/windows.yml)
+English · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Releases](https://github.com/totorowldox/vrime/releases) · [Windows builds](https://github.com/totorowldox/vrime/actions/workflows/windows.yml)
 
 Type Chinese in VRChat with your own [Rime](https://rime.im) setup. vrime puts a keyboard
 in SteamVR, shows candidates as you type, and sends your message to the VRChat chatbox over OSC.
@@ -38,7 +38,7 @@ SteamVR so Steam can finish stopping it. The release bundles .NET and OpenVR int
    **B** (Index), **Y** (Touch), or **Menu** (Vive) button. The same shortcut hides it.
 3. Point with either controller and pull the trigger. The blue text above the candidates
    is still being composed. Select a candidate to add it to the message at the top.
-4. Press **发送** to send the message. **Enter** also sends when Rime has no active composition.
+4. Press **Send** to send the message. **Enter** also sends when Rime has no active composition.
 
 For a desktop test, skip step 2 and click the keys or type in the focused window.
 The physical keyboard also goes through Rime, including any configured Shift-tap shortcut.
@@ -54,14 +54,14 @@ The physical keyboard also goes through Rime, including any configured Shift-tap
 | ← / → | Move the message caret by one character. During composition, Rime handles navigation. |
 | Del | Delete the character after the caret. |
 | ⌫ | Delete once, or hold for 450 ms to repeat. Release or move off the key to stop. |
-| 复制 / Ctrl+C | Copy the committed message, excluding the current composition. |
-| 粘贴 / Ctrl+V | Insert clipboard text at the caret without sending. Finish composing first. |
+| Copy / Ctrl+C | Copy the committed message, excluding the current composition. |
+| Paste / Ctrl+V | Insert clipboard text at the caret without sending. Finish composing first. |
 | Tab | Send Tab to Rime (Shift + Tab for reverse navigation where supported) |
 | 中 / 英 | Switch between Chinese and ASCII input |
 | ◀ ▶ | Previous / next candidate page |
-| 清空 | Clear the composition and the message |
-| 发送 | Send the message (VRChat limits it to 144 characters) |
-| 隐藏 | Hide the keyboard |
+| Clear | Clear the composition and the message |
+| Send | Send the message (VRChat limits it to 144 characters) |
+| Hide | Hide the keyboard |
 
 Change controller bindings in SteamVR. The [default bindings](SteamVR/actions.json) cover
 Valve Index, Oculus Touch, and Vive controllers. Trigger presses also reach the VR app underneath.
@@ -80,6 +80,7 @@ lets you review the defaults before applying them. **Cancel** discards unapplied
 
 | Section | Defaults | What changes |
 | --- | --- | --- |
+| Interface → Language | Follow Windows | Choose English, 简体中文 or 繁體中文. Apply updates the interface and keyboard controls without changing Rime input or output. |
 | VRChat OSC | `127.0.0.1:9000`, sound on, 1.5 s between sends | Destination, notification sound, and send interval |
 | Keyboard in VR | 75 cm wide, 70 cm ahead, 30 cm below eye level, 30° tilt, 15 mm cursor | Applying changes repositions a visible keyboard relative to your headset |
 | SteamVR | Autostart on first registration | Start vrime with SteamVR; available only when connected |
@@ -109,7 +110,7 @@ Under `%LOCALAPPDATA%\vrime\`:
 
 | Path | Contents |
 | --- | --- |
-| `settings.json` | OSC and overlay preferences saved by vrime |
+| `settings.json` | Language, OSC and overlay preferences saved by vrime |
 | `Rime\user\` | Mirrored configuration, build output, and vrime's own learned words |
 | `Rime\logs\` | Rime diagnostics |
 
@@ -124,7 +125,7 @@ changes can be overwritten on startup or affect the original file through a hard
 | **Show overlay** is disabled | Start SteamVR, allow a few seconds for connection, and check the desktop toolbar for errors. |
 | No Chinese candidates | Check that Weasel works on the desktop, switch from **英** to **中**, and check the status below the keys. |
 | The chatbox stays empty | Enable OSC in VRChat and check the destination. A **Sent** status means vrime sent a UDP packet, not that VRChat displayed it. |
-| A message is throttled | Wait for the send interval and press **发送** again. The message stays in the editor. |
+| A message is throttled | Wait for the send interval and press **Send** again. The message stays in the editor. |
 | Characters appear as boxes | Install the appropriate supplemental fonts in Windows Optional Features. Missing glyphs do not change the text sent. |
 
 ## Build from source

@@ -26,11 +26,11 @@ namespace Vrime.Rime
         public static int Sync(string sourceDir, string targetDir)
         {
             if (!Path.IsPathRooted(sourceDir) || !Path.IsPathRooted(targetDir))
-                throw new ArgumentException("Mirror paths must be absolute.");
+                throw new ArgumentException(Ui.T("Mirror paths must be absolute.", "镜像路径必须是绝对路径。", "鏡像路徑必須是絕對路徑。"));
             if (string.Equals(Path.GetFullPath(sourceDir).TrimEnd('\\', '/'), Path.GetFullPath(targetDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Mirror source and target are the same directory.");
+                throw new ArgumentException(Ui.T("Mirror source and target are the same directory.", "镜像源目录和目标目录相同。", "鏡像來源和目標資料夾相同。"));
             if (!Directory.Exists(sourceDir))
-                throw new DirectoryNotFoundException($"Rime user dir not found: {sourceDir}");
+                throw new DirectoryNotFoundException(Ui.T("Rime user dir not found: ", "找不到 Rime 用户目录：", "找不到 Rime 使用者資料夾：") + sourceDir);
 
             Directory.CreateDirectory(targetDir);
             return SyncDirectory(sourceDir, targetDir);

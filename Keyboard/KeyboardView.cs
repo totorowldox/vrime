@@ -39,7 +39,8 @@ public sealed class KeyboardView : IDisposable
     }
 
     private readonly List<Button> _buttons = new();
-    private readonly int _fixedCount;
+    private int _fixedCount;
+    private UiLanguage _language;
     private readonly Vector2?[] _points = new Vector2?[3];
     private readonly Button[] _hover = new Button[3];
     private const int RepeatDelayMs = 450, RepeatIntervalMs = 75;
@@ -107,6 +108,12 @@ public sealed class KeyboardView : IDisposable
     public KeyboardView(VrimeController controller)
     {
         _controller = controller;
+        BuildKeys();
+    }
+
+    private void BuildKeys()
+    {
+        _language = Ui.Language;
         float unit = (Width - 2 * Margin + Gap) / KeyboardLayout.RowUnits;
         float y = 192;
         foreach (var row in KeyboardLayout.Rows)
@@ -115,7 +122,15 @@ public sealed class KeyboardView : IDisposable
             foreach (var key in row)
             {
                 var rect = new Rect(x, y, key.Width * unit - Gap, 74.4f);
-                var label = key.Kind == KeyKind.Char ? Text(key.Char.ToString(), 34) : Text(key.Label, 28);
+                string caption = key.Kind switch
+                {
+                    KeyKind.Char => key.Char.ToString(),
+                    KeyKind.Clear => Ui.T(key.Label, "清空", "清除"),
+                    KeyKind.Send => Ui.T(key.Label, "发送", "傳送"),
+                    KeyKind.Hide => Ui.T(key.Label, "隐藏", "隱藏"),
+                    _ => key.Label,
+                };
+                var label = Text(caption, key.Kind == KeyKind.Char ? 34 : 28);
                 var alternate = key.Kind switch
                 {
                     KeyKind.Char => Text(key.ShiftChar.ToString(), 34),
@@ -133,8 +148,8 @@ public sealed class KeyboardView : IDisposable
             _buttons.Add(new Button(new Rect(x, 56, ClipboardWidth, 64), Text(label, 28),
                 () => OnKey(key), key));
         }
-        AddClipboardButton(KeyKind.Copy, "复制", ClipboardLeft);
-        AddClipboardButton(KeyKind.Paste, "粘贴", ClipboardLeft + ClipboardWidth + Gap);
+        AddClipboardButton(KeyKind.Copy, Ui.T("Copy", "复制", "複製"), ClipboardLeft);
+        AddClipboardButton(KeyKind.Paste, Ui.T("Paste", "粘贴", "貼上"), ClipboardLeft + ClipboardWidth + Gap);
         _buttons.Add(new Button(new Rect(ClipboardLeft, 6, ClipboardWidth, 44), Text("Del", 24),
             () => _controller.HandleKey(RimeKeys.Delete, 0)));
         _fixedCount = _buttons.Count;
@@ -250,6 +265,12 @@ public sealed class KeyboardView : IDisposable
 
     private void RefreshContent()
     {
+        if (_language != Ui.Language)
+        {
+            foreach (var button in _buttons) button.Dispose();
+            _buttons.Clear();
+            BuildKeys();
+        }
         var engine = _controller.Engine;
         var snap = engine.Snapshot;
         LayoutMessage(snap.Preedit.Length != 0);
@@ -259,7 +280,7 @@ public sealed class KeyboardView : IDisposable
         _preedit?.Dispose();
         _counter = Text($"{length}/{OscChatbox.MaxLength}", 24);
         _status = Text(engine.State == RimeEngineState.Ready ? $"{snap.SchemaName}   {_controller.OutputStatus}"
-            : $"Rime: {engine.State}   {engine.Error ?? engine.LastNotification}", 20);
+            : $"Rime: {EngineStatus(engine.State)}   {engine.Error ?? engine.LastNotification}", 20);
         _preedit = Text(snap.Preedit, 30);
         _preedit.HitTestTextPosition((uint)snap.CaretIndex, false, out var caret);
         _caretX = caret.X;
@@ -284,6 +305,14 @@ public sealed class KeyboardView : IDisposable
         }
         for (int i = 0; i < _points.Length; i++) _hover[i] = Hit(_points[i]);
     }
+
+    private static string EngineStatus(RimeEngineState state) => state switch
+    {
+        RimeEngineState.Starting => Ui.T("Starting", "正在启动", "正在啟動"),
+        RimeEngineState.Deploying => Ui.T("Deploying", "正在部署", "正在部署"),
+        RimeEngineState.Failed => Ui.T("Failed", "启动失败", "啟動失敗"),
+        _ => Ui.T("Stopped", "已停止", "已停止"),
+    };
 
     public bool Render()
     {

@@ -109,7 +109,7 @@ namespace Vrime.Rime
             {
                 LastNotification = $"{n.Key}: {n.Value}";
                 if (n is {Key: "deploy", Value: "failure"})
-                    Error = "Rime deployment failed; check the log directory.";
+                    Error = Ui.T("Rime deployment failed; check the log directory.", "Rime 部署失败，请查看日志。", "Rime 部署失敗，請查看記錄檔。");
             }
 
             if (State == RimeEngineState.Starting && _startTask.IsCompleted)
@@ -129,7 +129,7 @@ namespace Vrime.Rime
                 if (_session == UIntPtr.Zero)
                 {
                     State = RimeEngineState.Failed;
-                    Error = "RimeCreateSession failed.";
+                    Error = Ui.T("RimeCreateSession failed.", "无法创建 Rime 会话。", "無法建立 Rime 工作階段。");
                     return;
                 }
                 State = RimeEngineState.Ready;

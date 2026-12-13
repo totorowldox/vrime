@@ -13,9 +13,10 @@ internal sealed class SettingsWindow : Window
 {
     private readonly VrimeController _controller;
     private readonly VrOverlay _overlay;
+    private readonly ComboBox _language = new();
     private readonly TextBox _host = Field(), _port = Field(), _interval = Field();
-    private readonly CheckBox _notify = new() { Content = "Play notification sound on send" };
-    private readonly CheckBox _startup = new() { Content = "Start vrime with SteamVR" };
+    private readonly CheckBox _notify = new() { Content = Ui.T("Play notification sound on send", "发送时播放提示音", "傳送時播放提示音") };
+    private readonly CheckBox _startup = new() { Content = Ui.T("Start vrime with SteamVR", "随 SteamVR 启动 vrime", "隨 SteamVR 啟動 vrime") };
     private readonly Slider _width = Range(30, 200), _distance = Range(20, 200), _drop = Range(0, 100),
         _tilt = Range(0, 90), _cursor = Range(3, 50);
     private readonly TextBlock _error = new() { Foreground = Brushes.LightSalmon, TextWrapping = TextWrapping.Wrap };
@@ -25,7 +26,7 @@ internal sealed class SettingsWindow : Window
     {
         _controller = controller;
         _overlay = overlay;
-        Title = $"Settings  ·  vrime {VrimeController.Version}";
+        Title = $"{Ui.Settings}  ·  vrime {VrimeController.Version}";
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Width = 568;
         MinWidth = 490;
@@ -40,10 +41,10 @@ internal sealed class SettingsWindow : Window
         var footer = new DockPanel { Margin = new Thickness(0, 16, 0, 0) };
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
-        var reset = new Button { Content = "Restore defaults" };
+        var reset = new Button { Content = Ui.T("Restore defaults", "恢复默认设置", "還原預設值") };
         reset.Click += (_, _) => Populate(new Settings(), _initialStartup.HasValue ? true : null);
-        var cancel = new Button { Content = "Cancel", IsCancel = true, Width = 86 };
-        var apply = new Button { Content = "Apply", IsDefault = true, Width = 86, Margin = new Thickness(8, 0, 0, 0) };
+        var cancel = new Button { Content = Ui.T("Cancel", "取消", "取消"), IsCancel = true, Width = 86 };
+        var apply = new Button { Content = Ui.T("Apply", "应用", "套用"), IsDefault = true, Width = 86, Margin = new Thickness(8, 0, 0, 0) };
         apply.SetResourceReference(StyleProperty, "AccentButtonStyle");
         apply.Click += (_, _) => Apply();
         DockPanel.SetDock(apply, Dock.Right);
@@ -73,7 +74,7 @@ internal sealed class SettingsWindow : Window
             });
             return content;
         }
-        var panel = Section("VRChat OSC");
+        var panel = Section(Ui.T("Interface", "界面", "介面"));
         void Row(string label, Control field, string unit = null)
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
@@ -98,21 +99,27 @@ internal sealed class SettingsWindow : Window
             row.Children.Add(field);
             panel.Children.Add(row);
         }
-        Row("Destination host", _host);
-        Row("UDP port", _port);
-        Row("Send interval (sec)", _interval);
+        _language.Items.Add(Ui.T("Follow Windows", "跟随 Windows", "跟隨 Windows"));
+        _language.Items.Add("English");
+        _language.Items.Add("简体中文");
+        _language.Items.Add("繁體中文");
+        Row(Ui.T("Language", "语言", "語言"), _language);
+        panel = Section("VRChat OSC");
+        Row(Ui.T("Destination host", "目标主机", "目標位址"), _host);
+        Row(Ui.T("UDP port", "UDP 端口", "UDP 連接埠"), _port);
+        Row(Ui.T("Send interval (sec)", "发送间隔（秒）", "傳送間隔（秒）"), _interval);
         panel.Children.Add(_notify);
-        panel = Section("Keyboard in VR");
-        Row("Keyboard width", _width, "cm");
-        Row("Distance ahead", _distance, "cm");
-        Row("Below eye level", _drop, "cm");
-        Row("Tilt", _tilt, "°");
-        Row("Cursor diameter", _cursor, "mm");
+        panel = Section(Ui.T("Keyboard in VR", "VR 键盘", "VR 鍵盤"));
+        Row(Ui.KeyboardWidth, _width, "cm");
+        Row(Ui.T("Distance ahead", "前方距离", "前方距離"), _distance, "cm");
+        Row(Ui.T("Below eye level", "低于视线", "低於視線"), _drop, "cm");
+        Row(Ui.T("Tilt", "倾角", "傾角"), _tilt, "°");
+        Row(Ui.CursorDiameter, _cursor, "mm");
         panel = Section("SteamVR");
         panel.Children.Add(_startup);
         var hint = new TextBlock
         {
-            Text = "Connect to SteamVR to change startup preferences.", Foreground = Brushes.LightGray, FontSize = 13,
+            Text = Ui.T("Connect to SteamVR to change startup preferences.", "连接 SteamVR 后即可修改启动设置。", "連線至 SteamVR 後即可變更啟動設定。"), Foreground = Brushes.LightGray, FontSize = 13,
             Margin = new Thickness(0, 2, 0, 4), TextWrapping = TextWrapping.Wrap,
         };
         panel.Children.Add(hint);
@@ -139,6 +146,7 @@ internal sealed class SettingsWindow : Window
 
     private void Populate(Settings settings, bool? startup)
     {
+        _language.SelectedIndex = (int)settings.Language;
         _host.Text = settings.Host;
         _port.Text = settings.Port.ToString();
         _interval.Text = settings.Interval.ToString();
@@ -156,11 +164,12 @@ internal sealed class SettingsWindow : Window
     {
         try
         {
-            if (!int.TryParse(_port.Text, out int port)) throw new FormatException("Enter a whole number for the UDP port.");
+            if (!int.TryParse(_port.Text, out int port)) throw new FormatException(Ui.T("Enter a whole number for the UDP port.", "UDP 端口请输入整数。", "UDP 連接埠請輸入整數。"));
             if (!float.TryParse(_interval.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out float interval))
-                throw new FormatException("Enter a number for the send interval.");
+                throw new FormatException(Ui.T("Enter a number for the send interval.", "发送间隔请输入数字。", "傳送間隔請輸入數字。"));
             var next = new Settings
             {
+                Language = (UiLanguage)_language.SelectedIndex,
                 Host = _host.Text.Trim(), Port = port, Interval = interval, Notify = _notify.IsChecked == true,
                 Overlay = new Placement
                 {

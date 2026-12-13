@@ -27,6 +27,7 @@ namespace Vrime
         public int MessageLength => _message.Length;
         public string OutputStatus { get; private set; } = "";
         public bool CanSend => _message.Length is > 0 and <= OscChatbox.MaxLength && _chatbox?.CanSendNow == true;
+        private static string ClipboardError => Ui.T("Clipboard unavailable; try again", "剪贴板不可用，请重试", "剪貼簿無法使用，請再試一次");
 
         /// <summary>Increments whenever anything a view displays may have changed.</summary>
         public int Revision { get; private set; }
@@ -42,17 +43,18 @@ namespace Vrime
             Directory.CreateDirectory(logDir);
 
             Engine = new RimeEngine();
-            Engine.Start(userDir, logDir);
             try
             {
                 Current = Settings.Load();
+                Ui.SetLanguage(Current.Language);
                 _chatbox = new OscChatbox(Current.Host, Current.Port, Current.Interval);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
                 or FormatException or SocketException)
             {
-                OutputStatus = $"OSC disabled. Check Settings: {e.Message}";
+                OutputStatus = Ui.T("OSC disabled. Check Settings: ", "OSC 已停用，请检查设置：", "OSC 已停用，請檢查設定：") + e.Message;
             }
+            Engine.Start(userDir, logDir);
         }
 
         internal void Apply(Settings next, VrOverlay overlay)
@@ -74,6 +76,10 @@ namespace Vrime
             {
                 _chatbox?.Dispose();
                 _chatbox = replacement;
+            }
+            Ui.SetLanguage(next.Language);
+            if (replacement != null || next.Language != Current.Language)
+            {
                 OutputStatus = "";
                 Revision++;
             }
@@ -142,15 +148,15 @@ namespace Vrime
             Revision++;
             if (_message.Length == 0)
             {
-                OutputStatus = "Nothing to copy";
+                OutputStatus = Ui.T("Nothing to copy", "没有可复制的内容", "沒有可複製的內容");
                 return;
             }
             try
             {
                 Clipboard.SetText(Message);
-                OutputStatus = "Message copied";
+                OutputStatus = Ui.T("Message copied", "已复制消息", "已複製訊息");
             }
-            catch (ExternalException) { OutputStatus = "Clipboard unavailable; try again"; }
+            catch (ExternalException) { OutputStatus = ClipboardError; }
         }
 
         internal void PasteMessage()
@@ -158,29 +164,29 @@ namespace Vrime
             Revision++;
             if (Engine.Snapshot.IsComposing)
             {
-                OutputStatus = "Finish composing before pasting";
+                OutputStatus = Ui.T("Finish composing before pasting", "请先完成输入再粘贴", "請先完成輸入再貼上");
                 return;
             }
             string text;
             try { text = Clipboard.GetText(); }
             catch (ExternalException)
             {
-                OutputStatus = "Clipboard unavailable; try again";
+                OutputStatus = ClipboardError;
                 return;
             }
             if (text.Length == 0)
             {
-                OutputStatus = "No text on clipboard";
+                OutputStatus = Ui.T("No text on clipboard", "剪贴板中没有文本", "剪貼簿中沒有文字");
                 return;
             }
             text = text.ReplaceLineEndings(" ").Replace('\t', ' ');
             if (text.Length > OscChatbox.MaxLength - _message.Length)
             {
-                OutputStatus = $"Paste would exceed {OscChatbox.MaxLength} characters";
+                OutputStatus = string.Format(Ui.T("Paste would exceed {0} characters", "粘贴后将超过 {0} 个字符", "貼上後將超過 {0} 個字元"), OscChatbox.MaxLength);
                 return;
             }
             Insert(text);
-            OutputStatus = "Text pasted";
+            OutputStatus = Ui.T("Text pasted", "已粘贴", "已貼上");
         }
 
         public void SendMessageToChatbox()
@@ -189,16 +195,16 @@ namespace Vrime
             if (_message.Length == 0) return;
             if (_message.Length > OscChatbox.MaxLength)
             {
-                OutputStatus = $"Too long: {_message.Length}/{OscChatbox.MaxLength}";
+                OutputStatus = Ui.T("Too long: ", "消息过长：", "訊息過長：") + $"{_message.Length}/{OscChatbox.MaxLength}";
                 return;
             }
             if (_chatbox == null) return;
             if (!_chatbox.Send(_message, Current.Notify))
             {
-                OutputStatus = "Throttled, try again in a moment";
+                OutputStatus = Ui.T("Throttled, try again in a moment", "发送过快，请稍后重试", "傳送太快，請稍後再試");
                 return;
             }
-            OutputStatus = $"Sent {_message.Length} chars";
+            OutputStatus = string.Format(Ui.T("Sent {0} chars", "已发送 {0} 个字符", "已傳送 {0} 個字元"), _message.Length);
             ResetMessage();
         }
 
