@@ -2,162 +2,66 @@
 
 English · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Releases](https://github.com/totorowldox/vrime/releases) · [Windows builds](https://github.com/totorowldox/vrime/actions/workflows/windows.yml)
 
-Type Chinese in VRChat with your own [Rime](https://rime.im) setup. vrime puts a keyboard
-in SteamVR, shows candidates as you type, and sends your message to the VRChat chatbox over OSC.
-
-vrime uses the Rime engine installed with [Weasel (小狼毫)](https://github.com/rime/weasel).
-You can also use the desktop window with a mouse and physical keyboard, without a headset.
+vrime is a SteamVR keyboard for typing Chinese in VRChat with your own [Rime](https://rime.im) configuration.
 
 ![Typing 你好世界 with Rime and selecting candidates](docs/images/demo.gif)
 
-## Requirements
+## Features
 
-- **Desktop:** Windows 10 or 11 (x64) and a working Weasel configuration.
-- **VR overlay:** SteamVR and a Direct3D 11-capable GPU.
-- **Chatbox:** VRChat with OSC enabled under **Action Menu → Options → OSC → Enabled**.
+- **Rime in VR:** Switch schemas, change input options, and pick candidates without opening the desktop.
+- **Adaptive key labels:** See Zhuyin symbols and tones or Cangjie/Quick roots alongside Latin letters.
+- **Per-hand trigger blocking:** Type with one controller while the other stays free to interact with the game.
+- **Direct chatbox input:** Edit and send messages over OSC without copying and pasting.
 
-## Install and run
+## Setup
 
-Download `vrime-vX.Y.Z-win-x64.zip` from [GitHub Releases](https://github.com/totorowldox/vrime/releases),
-extract the entire archive to a permanent folder, and run `vrime.exe`. The portable ZIP includes
-the .NET runtime, not Weasel. For unreleased builds, see [Build from source](#build-from-source).
+On Windows 10 or 11 (x64), make sure you can type Chinese with [Weasel (小狼毫)](https://github.com/rime/weasel). The VR overlay also requires SteamVR and a Direct3D 11 GPU.
 
-vrime starts in the Windows notification area. Double-click its tray icon to open the
-desktop keyboard, or right-click for **Desktop keyboard**, **Settings**, and **Exit**.
-Closing or minimizing the window hides it. Launching vrime again opens the existing instance.
+1. Download the [Windows x64 ZIP](https://github.com/totorowldox/vrime/releases/latest), extract it, and run `vrime.exe`. Keep the `SteamVR` folder next to it.
+2. In VRChat, turn on **Action Menu → Options → OSC → Enabled**.
+3. Start SteamVR. On the **left controller**, double-press **Y** (Touch), **B** (Index), or **Menu** (Vive) to show or hide the keyboard.
+4. Point with either controller and pull the trigger to type. Select a candidate to add it to your message, then press **Send**.
 
-You can start SteamVR before or after vrime. When you start vrime yourself, it waits in the
-background and reconnects when SteamVR restarts. When SteamVR starts vrime, vrime exits with
-SteamVR so Steam can finish stopping it. The release bundles .NET and OpenVR into `vrime.exe`. Keep the
-`SteamVR` folder beside it so SteamVR can read the manifests and controller bindings.
+For desktop use, double-click the vrime tray icon and type with your mouse or keyboard. No headset required. The toolbar’s **Show overlay** button also opens the keyboard in VR.
 
-## Send your first message
+![The draft contains 你好. Rime suggests 世界 for the blue text “shi jie”.](docs/images/keyboard.png)
 
-1. Wait for your Rime schema name to appear below the keyboard.
-2. Select **Show overlay** in the desktop toolbar, or double-press the left controller's
-   **B** (Index), **Y** (Touch), or **Menu** (Vive) button. The same shortcut hides it.
-3. Point with either controller and pull the trigger. The blue text above the candidates
-   is still being composed. Select a candidate to add it to the message at the top.
-4. Press **Send** to send the message. **Enter** also sends when Rime has no active composition.
+## Typing notes
 
-For a desktop test, skip step 2 and click the keys or type in the focused window.
-The physical keyboard also goes through Rime, including any configured Shift-tap shortcut.
+- **Enter** sends when you’re not composing. VRChat’s limit is 144 characters.
+- Confirm or cancel the blue text before you paste, move the caret, or switch schemas.
+- Tap the message to place the caret. Hold **⌫** to delete repeatedly.
+- Tap **Rime** beside Space to switch schemas or change input options. If the menu won’t open, check `switcher/hotkeys` for `F4`, `Control+grave`, or `Control+Shift+grave`.
+- The keyboard can show Zhuyin symbols or Cangjie/Quick roots alongside Latin letters. Changing the labels doesn’t remap the keys.
 
-![Keyboard with candidate buttons, editing controls and a Shuangpin composition](docs/images/keyboard.png)
+### If typing also clicks in the game
 
-### Switch schemas and options
+1. In vrime’s **Settings → SteamVR**, check **Block trigger input to VR apps over the keyboard** and click **Apply**.
+2. In **SteamVR Settings → Developer**, turn on **Enable global input from overlays (Experimental)**. This grants permission to all overlays.
 
-Tap **Rime** beside Space to open Rime’s own menu. Point at a schema or option,
-page with **Previous** and **Next**, or choose **Cancel** to return to your draft.
-If options are grouped, select the group to expand it. Finish composing before
-changing schemas. The button needs `F4`, `Control+grave` or `Control+Shift+grave`
-in Rime’s `switcher/hotkeys`. In the focused desktop window, you can also use
-your configured shortcuts (normally F4 or Ctrl + the backtick key) and Esc.
+Point at the keyboard before pulling the trigger. vrime blocks only that controller’s trigger until you release it. This depends on the game’s bindings and doesn’t block other overlays.
 
-Standard Zhuyin symbols and tones or Cangjie/Quick roots appear alongside the
-original keys on recognized schemas. Unknown schemas and English mode use
-Latin keys. Labels never change the keystrokes sent to Rime.
-
-### Keyboard controls
-
-| Key | Action |
-| --- | --- |
-| ⇧ | Shift the next character or Tab; tap again to cancel |
-| Caps | Toggle uppercase letters on the overlay keyboard; Shift reverses case |
-| ← / → | Move the message caret by one character. During composition, Rime handles navigation. |
-| Del | Delete the character after the caret. |
-| ⌫ | Delete once, or hold for 450 ms to repeat. The controller vibrates for each deletion. Release or move off the key to stop. |
-| Copy / Ctrl+C | Copy the committed message, excluding the current composition. |
-| Paste / Ctrl+V | Insert clipboard text at the caret without sending. Finish composing first. |
-| Tab | Send Tab to Rime (Shift + Tab for reverse navigation where supported) |
-| 中 / 英 | Switch between Chinese and ASCII input |
-| ◀ ▶ | Previous / next candidate page |
-| Clear | Clear the composition and the message |
-| Send | Send the message (VRChat limits it to 144 characters) |
-| Hide | Hide the keyboard |
-
-Change controller bindings in SteamVR. The [default bindings](SteamVR/actions.json) cover
-Valve Index, Oculus Touch, and Vive controllers. By default, trigger presses also reach the VR app underneath.
-
-To block them, turn on **Settings → SteamVR → Block trigger input to VR apps over the keyboard**
-and select **Apply**. In **SteamVR Settings → Developer**, enable **Enable global input from overlays
-(Experimental)**. This permission applies to all overlays; vrime only reads it. Without permission,
-trigger presses still pass through. Point before pulling: each hand takes priority independently
-and keeps it until release, even after pressing Hide. The SteamVR dashboard takes precedence.
-Blocking depends on the game's input bindings and does not isolate other overlays.
-
-If an older custom binding stops typing, select vrime's default binding or bind **Press key** and
-**Trigger travel** in **Keyboard trigger**. Keep unrelated inputs out of this priority set.
-
-Tap the message to place the caret. New text and selected candidates go there. Long messages
-scroll to follow the caret. On a physical keyboard, Home and End jump to the start and end.
-Finish or cancel the current Rime composition before moving the message caret.
-
-Paste replaces line breaks and tabs with spaces. If the result would exceed the 144-character
-limit, vrime leaves your message unchanged. Clipboard text is read only when you paste.
+If a custom binding stops working after an update, restore [vrime’s default bindings](SteamVR/) in SteamVR.
 
 ## Settings
 
-Open **Settings** from the tray or desktop toolbar. **Apply** saves your changes. **Restore defaults**
-lets you review the defaults before applying them. **Cancel** discards unapplied edits.
+Open **Settings** from the tray or desktop toolbar. Key sounds and VRChat’s send notification are separate controls.
 
-| Section | Defaults | What changes |
-| --- | --- | --- |
-| Interface → Language | Follow Windows | Choose English, 简体中文 or 繁體中文. Apply updates the interface and keyboard controls without changing Rime input or output. |
-| Interface → Key labels | Automatic (Rime schema) | Override with Latin only, Zhuyin (Standard) or Cangjie / Quick. The override applies across schemas in Chinese mode. |
-| Key feedback | Key sound: Off, controller vibration: Medium | Choose Off, Low, Medium or High independently. Clicks play on the Windows audio output for VR, mouse and physical keyboard input, including repeated Backspace. |
-| VRChat OSC | `127.0.0.1:9000`, sound on, 1.5 s between sends | Destination, notification sound, and send interval |
-| Keyboard in VR | 75 cm wide, 70 cm ahead, 30 cm below eye level, 30° tilt, 15 mm cursor | Applying changes repositions a visible keyboard relative to your headset |
-| SteamVR | Autostart on first registration | Start vrime with SteamVR; available only when connected |
+<img src="docs/images/settings.png" width="480" alt="vrime settings for key feedback, OSC, keyboard placement and SteamVR">
 
-The default OSC destination is your own computer. Only change it to a host you trust:
-vrime sends typing status to `/chatbox/typing` and submitted messages to `/chatbox/input`.
+OSC sends your typing status and submitted messages to `127.0.0.1:9000` by default. Change the destination only to a host you trust.
 
-<img src="docs/images/settings.png" width="480" alt="Desktop settings for OSC, keyboard placement and SteamVR startup">
+On first connection, vrime turns on **Start vrime with SteamVR**. If SteamVR starts vrime, they exit together. If you start vrime yourself, it stays in the tray when SteamVR closes. To quit, right-click the tray icon and choose **Exit**.
 
-### Starting with SteamVR
+## Rime configuration
 
-On the first connected launch, vrime registers [its app manifest](SteamVR/vrime.vrmanifest)
-and enables autostart. SteamVR stores that preference. You can change it in vrime or under
-**SteamVR Settings → Startup / Shutdown → Choose Startup Overlay Apps**.
+Edit your configuration in Weasel, then restart vrime. It copies your configuration from `%APPDATA%\Rime` (or Weasel’s `RimeUserDir`) but keeps its own dictionary. **Learned words don’t sync.**
 
-Each connection refreshes the registered path, including when using `dotnet run`. To switch
-builds, exit the running instance from the tray and launch your preferred copy with SteamVR running.
+Don’t edit `%LOCALAPPDATA%\vrime\Rime\user\` directly. Large files may be hard-linked, so edits can change the originals.
 
-## Rime configuration and local data
+## Build
 
-Edit your configuration in Weasel, then restart vrime. On startup, vrime mirrors
-`%APPDATA%\Rime` (or Weasel's custom `RimeUserDir`) and deploys it to a separate directory.
-This avoids conflicts with Weasel's open user dictionaries. **Learned words do not sync**
-between the two apps.
-
-Under `%LOCALAPPDATA%\vrime\`:
-
-| Path | Contents |
-| --- | --- |
-| `settings.json` | Language, OSC and overlay preferences saved by vrime |
-| `Rime\user\` | Mirrored configuration, build output, and vrime's own learned words |
-| `Rime\logs\` | Rime diagnostics |
-
-The mirror excludes `build/`, `sync/`, `*.userdb`, `installation.yaml`, `user.yaml`, and
-`*.zip`. Use separate, non-nested directories without symlinks or junctions in either root
-path. Linked entries inside the source are skipped. Files of 16 MiB or more are hard-linked
-when possible. Don't edit the mirror: changes can affect the original through a hard link.
-
-## Troubleshooting
-
-| Symptom | What to check |
-| --- | --- |
-| **Show overlay** is disabled | Start SteamVR, allow a few seconds for connection, and check the desktop toolbar for errors. |
-| No Chinese candidates | Check that Weasel works on the desktop, switch from **英** to **中**, and check the status below the keys. |
-| The chatbox stays empty | Enable OSC in VRChat and check the destination. A **Sent** status means vrime sent a UDP packet, not that VRChat displayed it. |
-| A message is throttled | Wait for the send interval and press **Send** again. The message stays in the editor. |
-| Characters appear as boxes | Install the appropriate supplemental fonts in Windows Optional Features. Missing glyphs do not change the text sent. |
-
-## Build from source
-
-Install the [.NET 10 SDK for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0).
-From the repository root in PowerShell:
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), run these commands in PowerShell from the repository root:
 
 ```powershell
 dotnet build -c Release
@@ -165,36 +69,7 @@ dotnet run --project Tests/Vrime.Tests.csproj -c Release
 .\bin\Release\net10.0-windows\vrime.exe
 ```
 
-Run `./scripts/package.ps1` to produce a self-contained ZIP in `bin/releases/`. The single-file
-executable extracts its native libraries to the .NET bundle cache at launch.
-GitHub Actions builds and checks this package on branch pushes and pull requests.
-Pushing a release tag such as `v0.1.0` sets the executable version and publishes the ZIP
-as a GitHub Release. Only push a version tag when you intend to publish.
-
-## Implementation
-
-- **Overlay.** Direct2D draws the keyboard into a 1280×640 Direct3D 11 texture on the headset
-  adapter using [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) (MIT). SteamVR
-  receives that texture directly. The optional desktop window presents it through DXGI.
-  Controller cursors are separate overlays, so moving them within a key needs no redraw.
-- **Text.** DirectWrite handles font fallback, wrapping, caret placement and hit testing.
-
-## Project layout
-
-| Path | Contents |
-| --- | --- |
-| `Rime/` | librime P/Invoke bindings, engine wrapper, Weasel lookup, config mirror, keysyms |
-| `Core/`, `Application/` | Message editing, input routing, chat session and settings coordination |
-| `Keyboard/` | Key layout, pointer interaction and shared keyboard drawing |
-| `Overlay/` | SteamVR connection, controller input and overlay presentation |
-| `Output/` | VRChat chatbox policy and OSC transport |
-| `Program.cs`, `Desktop/` | App lifetime, tray, desktop keyboard, settings dialog and physical input |
-| `Settings.cs` | Preferences, validation and persistence |
-| `Tests/` | Dependency-free behavior tests; no headset, Weasel or VRChat needed |
-| `OpenVR/` | OpenVR v2.15.6 C# bindings and `openvr_api.dll` |
-| `SteamVR/` | SteamVR action manifest, default bindings and app manifest |
-
-See the [roadmap](ROADMAP.md) for planned work.
+Run `./scripts/package.ps1` to create a self-contained ZIP in `bin/releases/`. See the [roadmap](ROADMAP.md) for planned work.
 
 ## License
 
@@ -202,15 +77,6 @@ This Source Code Form is subject to the terms of the Mozilla Public
 License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-See [LICENSE](LICENSE) for the full text. Each official ZIP includes `SOURCE.txt`
-with a link to the corresponding source code.
+[License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt) · [OpenVR license](OpenVR/LICENSE)
 
-## Third-party
-
-See [third-party notices](THIRD-PARTY-NOTICES.txt) for Vortice and SharpGen.
-The ZIP includes the .NET runtime licenses and notices under `dotnet/`.
-
-- [OpenVR](https://github.com/ValveSoftware/openvr) © Valve Corporation, BSD 3-Clause
-  (`OpenVR/LICENSE`)
-- [librime](https://github.com/rime/librime), BSD 3-Clause, loaded from the user's Weasel
-  installation and not redistributed
+Official ZIPs include a source link in `SOURCE.txt`. vrime loads [librime](https://github.com/rime/librime) from Weasel rather than bundling it.
