@@ -33,10 +33,11 @@ internal sealed class KeyboardView : IDisposable
         remove => _ui.HideRequested -= value;
     }
 
-    public KeyboardView(ChatSession session)
+    internal KeyboardView(ChatSession session, Action playKeySound)
     {
         _session = session;
         _ui = new KeyboardInteraction(session);
+        _ui.KeyActivated += playKeySound;
         _ui.MessageHitTest = MessageIndexAt;
     }
 

@@ -1,8 +1,38 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Vrime;
+
+[JsonConverter(typeof(FeedbackLevelConverter))]
+internal enum FeedbackLevel { Off, Low, Medium, High }
+
+internal sealed class FeedbackLevelConverter : JsonConverter<FeedbackLevel>
+{
+    public override FeedbackLevel Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        // Older settings stored slider percentages. Only an explicit zero should mute feedback.
+        if (reader.TokenType == JsonTokenType.Number)
+        {
+            int percent = reader.GetInt32();
+            return percent switch
+            {
+                0 => FeedbackLevel.Off,
+                >= 1 and < 40 => FeedbackLevel.Low,
+                >= 40 and <= 70 => FeedbackLevel.Medium,
+                > 70 and <= 100 => FeedbackLevel.High,
+                _ => throw new FormatException(Ui.T("Invalid feedback level.", "反馈强度无效。", "回饋強度無效。")),
+            };
+        }
+        if (reader.TokenType == JsonTokenType.String && Enum.TryParse<FeedbackLevel>(reader.GetString(), true, out var level)
+            && Enum.IsDefined(level)) return level;
+        throw new JsonException(Ui.T("Invalid feedback level.", "反馈强度无效。", "回饋強度無效。"));
+    }
+
+    public override void Write(Utf8JsonWriter writer, FeedbackLevel value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString());
+}
 
 internal sealed record Placement
 {
@@ -17,6 +47,8 @@ internal sealed record Settings
 {
     public UiLanguage Language { get; init; }
     public Keyboard.KeyLegends Legends { get; init; }
+    public FeedbackLevel KeySoundVolume { get; init; }
+    public FeedbackLevel HapticStrength { get; init; } = FeedbackLevel.Medium;
     public string Host { get; init; } = "127.0.0.1";
     public int Port { get; init; } = 9000;
     public bool Notify { get; init; } = true;

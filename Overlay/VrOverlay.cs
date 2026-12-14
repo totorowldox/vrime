@@ -85,7 +85,8 @@ namespace Vrime.Overlay
         internal event Action ConnectionChanged;
         /// <summary>Raised when SteamVR quits and this process, launched by SteamVR, must exit.</summary>
         internal event Action SteamVRQuit;
-        internal bool CaptureTriggers { get; set; }
+        private bool _captureTriggers;
+        private FeedbackLevel _hapticStrength;
         internal bool? TriggerPermission => Ready ? _session.TriggerPermission : null;
         internal EVRInputError PriorityError => _input?.PriorityError ?? EVRInputError.None;
         internal event Action CaptureStatusChanged;
@@ -105,6 +106,13 @@ namespace Vrime.Overlay
             _session.ConnectionChanged += () => ConnectionChanged?.Invoke();
             _session.QuitRequested += () => SteamVRQuit?.Invoke();
             _session.TriggerPermissionChanged += () => CaptureStatusChanged?.Invoke();
+        }
+
+        internal void ConfigureInput(bool captureTriggers, FeedbackLevel hapticStrength)
+        {
+            _captureTriggers = captureTriggers;
+            _hapticStrength = hapticStrength;
+            _input?.SetHapticStrength(hapticStrength);
         }
 
         public string Status => _session.State switch
@@ -167,6 +175,7 @@ namespace Vrime.Overlay
                 SetRaw(cursor, CreateDot(32, CursorColors[hand]), 32, 32);
             }
             _input = new VrInput();
+            _input.SetHapticStrength(_hapticStrength);
         }
 
         // Session callback: runs before OpenVR shuts down. A dead vrserver already dropped the overlays.
@@ -194,7 +203,7 @@ namespace Vrime.Overlay
 
             bool dashboard = OpenVR.Overlay.IsDashboardVisible();
             var previousError = PriorityError;
-            _input.Poll(CaptureTriggers && TriggerPermission == true, dashboard);
+            _input.Poll(_captureTriggers && TriggerPermission == true, dashboard);
             if (_input.TogglePressed)
             {
                 if (IsVisible) Hide();

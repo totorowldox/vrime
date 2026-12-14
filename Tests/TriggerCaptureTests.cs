@@ -108,6 +108,10 @@ internal static class TriggerCaptureTests
     private static void HapticTiming()
     {
         KeyHaptics left = default, right = default;
+        left.SetStrength(FeedbackLevel.Medium);
+        right.SetStrength(FeedbackLevel.High);
+        Check.Equal(0.55f, left.Amplitude);
+        Check.Equal(0.85f, right.Amplitude);
         left.Schedule(100);
         right.Schedule(110);
         left.Schedule(125);
@@ -123,5 +127,16 @@ internal static class TriggerCaptureTests
         left.Schedule(300);
         left.Schedule(500);
         Check.True(!left.TakeDue(510) && left.TakeDue(540) && !left.TakeDue(550));
+
+        left.Schedule(600);
+        left.SetStrength(FeedbackLevel.Off);
+        Check.Equal(0f, left.Amplitude);
+        left.Schedule(620);
+        right.Schedule(620);
+        left.SetStrength(FeedbackLevel.Low);
+        Check.True(!left.TakeDue(660) && right.TakeDue(660));
+        left.Schedule(680);
+        Check.True(left.TakeDue(720));
+        Check.Equal(0.25f, left.Amplitude);
     }
 }

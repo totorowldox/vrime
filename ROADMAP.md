@@ -7,7 +7,7 @@
 - [x] Let users switch Rime schemas without leaving VR.
 - [x] Show standard Zhuyin (大千式) symbols and tone marks or Cangjie (倉頡) and Quick (速成) roots for recognized schemas. Keep the keys sent to Rime unchanged.
 - [x] Offer dual labels or Latin-only keys. Show Latin keys in English mode and fall back to QWERTY for unknown schemas.
-- [ ] Make key sounds and controller haptics configurable.
+- [x] Make key sounds and controller haptics configurable.
 - [x] Add optional per-hand trigger blocking while pointing at the keyboard.
 
 ### Background app

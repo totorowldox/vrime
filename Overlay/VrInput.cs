@@ -28,9 +28,26 @@ internal struct ButtonEdge
 internal struct KeyHaptics
 {
     private Queue<long> _pending;
+    internal float Amplitude { get; private set; }
+
+    internal void SetStrength(FeedbackLevel level)
+    {
+        Amplitude = level switch
+        {
+            FeedbackLevel.Off => 0f,
+            FeedbackLevel.Low => 0.25f,
+            FeedbackLevel.Medium => 0.55f,
+            FeedbackLevel.High => 0.85f,
+            _ => throw new ArgumentOutOfRangeException(nameof(level)),
+        };
+        if (level == FeedbackLevel.Off) CancelPending();
+    }
 
     // Keep feedback clear of the trigger edge. SteamVR can ignore fStartSecondsFromNow.
-    internal void Schedule(long now) => (_pending ??= new Queue<long>(2)).Enqueue(now);
+    internal void Schedule(long now)
+    {
+        if (Amplitude > 0) (_pending ??= new Queue<long>(2)).Enqueue(now);
+    }
 
     internal readonly bool TakeDue(long now)
     {
@@ -127,7 +144,7 @@ internal sealed class VrInput
         {
             ref var haptics = ref _keyHaptics[hand];
             if (!_valid || dashboard) haptics.CancelPending();
-            else if (haptics.TakeDue(now)) RequestPulse(hand);
+            else if (haptics.TakeDue(now)) RequestPulse(hand, haptics.Amplitude);
         }
     }
 
@@ -198,11 +215,20 @@ internal sealed class VrInput
         return true;
     }
 
+    internal void SetHapticStrength(FeedbackLevel level)
+    {
+        for (int hand = 0; hand < HandCount; hand++)
+        {
+            _keyHaptics[hand].SetStrength(level);
+            if (level == FeedbackLevel.Off) _hapticFailures[hand] = null;
+        }
+    }
+
     internal void ScheduleKeyPulse(int hand) => _keyHaptics[hand].Schedule(Environment.TickCount64);
 
-    private void RequestPulse(int hand)
+    private void RequestPulse(int hand, float amplitude)
     {
-        var error = OpenVR.Input.TriggerHapticVibrationAction(_hapticAction, 0f, 0.045f, 150f, 0.55f, _hands[hand]);
+        var error = OpenVR.Input.TriggerHapticVibrationAction(_hapticAction, 0f, 0.045f, 150f, amplitude, _hands[hand]);
         _hapticFailures[hand] = error == EVRInputError.None ? null :
             new SteamVrFailure($"TriggerHapticVibrationAction ({HandPaths[hand]})", error.ToString());
     }

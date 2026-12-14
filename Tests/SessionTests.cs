@@ -30,12 +30,30 @@ internal static class SessionTests
             Check.Equal(80, loaded.Overlay.WidthCm);
             Check.Equal(UiLanguage.TraditionalChinese, loaded.Language);
             Check.True(!loaded.CaptureTriggers);
-            var next = loaded with { Legends = KeyLegends.Zhuyin, Notify = false, Interval = 0.25f, CaptureTriggers = true };
+            Check.Equal(FeedbackLevel.Off, loaded.KeySoundVolume);
+            Check.Equal(FeedbackLevel.Medium, loaded.HapticStrength);
+            var next = loaded with
+            {
+                Legends = KeyLegends.Zhuyin, Notify = false, Interval = 0.25f, CaptureTriggers = true,
+                KeySoundVolume = FeedbackLevel.High, HapticStrength = FeedbackLevel.Off,
+            };
             next.Save(path);
             Check.Equal(next, Settings.Load(path));
+            File.WriteAllText(path, "{\"KeySoundVolume\":28,\"HapticStrength\":100}");
+            next = Settings.Load(path);
+            Check.Equal(FeedbackLevel.Low, next.KeySoundVolume);
+            Check.Equal(FeedbackLevel.High, next.HapticStrength);
+            next.Save(path);
+            Check.Equal(next, Settings.Load(path));
+            File.WriteAllText(path, "{\"KeySoundVolume\":0,\"HapticStrength\":55}");
+            Check.Equal(FeedbackLevel.Off, Settings.Load(path).KeySoundVolume);
+            Check.Equal(FeedbackLevel.Medium, Settings.Load(path).HapticStrength);
+            File.WriteAllText(path, "{\"HapticStrength\":\"Unknown\"}");
+            Check.Throws<JsonException>(() => Settings.Load(path));
             File.WriteAllText(path, "{");
             Check.Throws<JsonException>(() => Settings.Load(path));
-            foreach (var json in new[] { "{\"Port\":65536}", "{\"Legends\":55}", "{\"Interval\":-1}", "{\"Overlay\":null}" })
+            foreach (var json in new[] { "{\"Port\":65536}", "{\"Legends\":55}", "{\"Interval\":-1}", "{\"Overlay\":null}",
+                         "{\"KeySoundVolume\":-1}", "{\"KeySoundVolume\":101}", "{\"HapticStrength\":-1}", "{\"HapticStrength\":101}" })
             {
                 File.WriteAllText(path, json);
                 Check.Throws<FormatException>(() => Settings.Load(path));
@@ -87,12 +105,15 @@ internal static class SessionTests
         var session = new ChatSession(engine, new Clipboard { Text = "a\u0301bc" });
         long now = 0;
         var keyboard = new KeyboardInteraction(session, () => now);
+        int clicks = 0;
+        keyboard.KeyActivated += () => clicks++;
         keyboard.SetTargets(KeyboardGeometry.FixedTargets, false);
         var back = System.Linq.Enumerable.First(KeyboardGeometry.FixedTargets, t => t.Key?.Keysym == RimeKeys.BackSpace);
         var point = new System.Numerics.Vector2(back.Bounds.X + 5, back.Bounds.Y + 5);
         foreach (int pointer in new[] { 0, 1, 2 })
         {
             session.PasteMessage();
+            clicks = 0;
             keyboard.MovePointer(pointer, point);
             Check.True(keyboard.Press(pointer));
             Check.Equal("a\u0301b", session.Message);
@@ -104,14 +125,17 @@ internal static class SessionTests
             Check.Equal("", session.Message);
             now += KeyboardInteraction.RepeatIntervalMs;
             Check.True(keyboard.RepeatBackspace() == null);
+            Check.Equal(3, clicks);
             keyboard.Release(pointer);
         }
 
+        clicks = 0;
         engine.Snapshot.IsComposing = true;
         engine.Snapshot.Preedit = "ni";
         Check.True(!keyboard.Press(0));
         now += KeyboardInteraction.RepeatDelayMs;
         Check.True(keyboard.RepeatBackspace() == null);
+        Check.Equal(0, clicks);
     }
 
     private sealed class Transport : IDatagramSender

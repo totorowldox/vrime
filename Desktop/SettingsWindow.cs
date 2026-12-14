@@ -15,6 +15,7 @@ internal sealed class SettingsWindow : Window
     private readonly VrOverlay _overlay;
     private readonly ComboBox _language = new();
     private readonly ComboBox _legends = new();
+    private readonly ComboBox _keySound = new(), _haptics = new();
     private readonly TextBox _host = Field(), _port = Field(), _interval = Field();
     private readonly CheckBox _notify = new() { Content = Ui.T("Play notification sound on send", "发送时播放提示音", "傳送時播放提示音") };
     private readonly CheckBox _startup = new() { Content = Ui.T("Start vrime with SteamVR", "随 SteamVR 启动 vrime", "隨 SteamVR 啟動 vrime") };
@@ -111,6 +112,15 @@ internal sealed class SettingsWindow : Window
         _legends.Items.Add(Ui.T("Zhuyin (Standard)", "注音（大千式）", "注音（大千式）"));
         _legends.Items.Add(Ui.T("Cangjie / Quick", "仓颉 / 速成", "倉頡 / 速成"));
         Row(Ui.T("Key labels", "按键标注", "按鍵標示"), _legends);
+        panel = Section(Ui.T("Key feedback", "按键反馈", "按鍵回饋"));
+        var levels = new[]
+        {
+            Ui.T("Off", "关闭", "關閉"), Ui.T("Low", "低", "低"),
+            Ui.T("Medium", "中", "中"), Ui.T("High", "高", "高"),
+        };
+        _keySound.ItemsSource = _haptics.ItemsSource = levels;
+        Row(Ui.T("Key sound", "按键音", "按鍵音"), _keySound);
+        Row(Ui.T("Controller vibration", "手柄振动", "控制器震動"), _haptics);
         panel = Section("VRChat OSC");
         Row(Ui.T("Destination host", "目标主机", "目標位址"), _host);
         Row(Ui.T("UDP port", "UDP 端口", "UDP 連接埠"), _port);
@@ -192,6 +202,8 @@ internal sealed class SettingsWindow : Window
     {
         _language.SelectedIndex = (int)settings.Language;
         _legends.SelectedIndex = (int)settings.Legends;
+        _keySound.SelectedIndex = (int)settings.KeySoundVolume;
+        _haptics.SelectedIndex = (int)settings.HapticStrength;
         _host.Text = settings.Host;
         _port.Text = settings.Port.ToString();
         _interval.Text = settings.Interval.ToString();
@@ -217,6 +229,8 @@ internal sealed class SettingsWindow : Window
             {
                 Language = (UiLanguage)_language.SelectedIndex,
                 Legends = (Keyboard.KeyLegends)_legends.SelectedIndex,
+                KeySoundVolume = (FeedbackLevel)_keySound.SelectedIndex,
+                HapticStrength = (FeedbackLevel)_haptics.SelectedIndex,
                 Host = _host.Text.Trim(), Port = port, Interval = interval, Notify = _notify.IsChecked == true,
                 CaptureTriggers = _capture.IsChecked == true,
                 Overlay = new Placement

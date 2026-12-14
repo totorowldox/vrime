@@ -34,11 +34,9 @@ internal static class Program
         var dataRoot = Path.Combine(Settings.DirectoryPath, "Rime");
         engine.Start(Path.Combine(dataRoot, "user"), Path.Combine(dataRoot, "logs"), Version);
 
-        var view = new Lazy<KeyboardView>(() => new KeyboardView(session));
-        var overlay = new VrOverlay(view, preferences.Current.Overlay, launchedBySteamVR)
-        {
-            CaptureTriggers = preferences.Current.CaptureTriggers,
-        };
+        var view = new Lazy<KeyboardView>(() => new KeyboardView(session, preferences.KeySound.Play));
+        var overlay = new VrOverlay(view, preferences.Current.Overlay, launchedBySteamVR);
+        overlay.ConfigureInput(preferences.Current.CaptureTriggers, preferences.Current.HapticStrength);
         overlay.SteamVRQuit += app.Shutdown;
         MainWindow window = null;
         SettingsWindow settings = null;
@@ -104,7 +102,7 @@ internal static class Program
         {
             if (settings != null) { settings.Activate(); return; }
             LoadTheme();
-            window ??= new MainWindow(session, view.Value, overlay, ShowSettings);
+            window ??= new MainWindow(new DesktopInput(session, preferences.KeySound.Play), view.Value, overlay, ShowSettings);
             Render();
             window.UpdateStatus();
             window.Show();

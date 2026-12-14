@@ -105,6 +105,7 @@ lets you review the defaults before applying them. **Cancel** discards unapplied
 | --- | --- | --- |
 | Interface → Language | Follow Windows | Choose English, 简体中文 or 繁體中文. Apply updates the interface and keyboard controls without changing Rime input or output. |
 | Interface → Key labels | Automatic (Rime schema) | Override with Latin only, Zhuyin (Standard) or Cangjie / Quick. The override applies across schemas in Chinese mode. |
+| Key feedback | Key sound: Off, controller vibration: Medium | Choose Off, Low, Medium or High independently. Clicks play on the Windows audio output for VR, mouse and physical keyboard input, including repeated Backspace. |
 | VRChat OSC | `127.0.0.1:9000`, sound on, 1.5 s between sends | Destination, notification sound, and send interval |
 | Keyboard in VR | 75 cm wide, 70 cm ahead, 30 cm below eye level, 30° tilt, 15 mm cursor | Applying changes repositions a visible keyboard relative to your headset |
 | SteamVR | Autostart on first registration | Start vrime with SteamVR; available only when connected |

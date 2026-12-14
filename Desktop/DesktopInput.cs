@@ -1,3 +1,4 @@
+using System;
 using static Vrime.Rime.RimeKeys;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -6,7 +7,7 @@ using Vrime.Rime;
 
 namespace Vrime;
 
-internal sealed class DesktopInput(ChatSession session)
+internal sealed class DesktopInput(ChatSession session, Action playKeySound)
 {
     internal void Attach(Window window)
     {
@@ -20,7 +21,11 @@ internal sealed class DesktopInput(ChatSession session)
         int mask = ModifierMask();
         if ((mask & (RimeKeys.ControlMask | RimeKeys.AltMask)) != 0) return;
         foreach (char c in e.Text)
-            if (RimeKeys.IsPrintableAscii(c)) session.HandleKey(c, mask);
+        {
+            if (!RimeKeys.IsPrintableAscii(c)) continue;
+            session.HandleKey(c, mask);
+            playKeySound();
+        }
         e.Handled = true;
     }
 
@@ -66,6 +71,7 @@ internal sealed class DesktopInput(ChatSession session)
             if (e.IsRepeat) return;
             if (key == Key.C) session.CopyMessage();
             else session.PasteMessage();
+            playKeySound();
             return;
         }
         if (key == Key.F4 && (mask & RimeKeys.AltMask) != 0) return;
@@ -79,6 +85,12 @@ internal sealed class DesktopInput(ChatSession session)
         }
         e.Handled = true;
         if (own != 0 && e.IsRepeat) return;
+        if (sym == BackSpace && mask == 0)
+        {
+            if (session.Backspace()) playKeySound();
+            return;
+        }
         session.HandleKey(sym, e.IsUp ? mask | own | RimeKeys.ReleaseMask : mask & ~own);
+        if (e.IsDown) playKeySound();
     }
 }

@@ -12,6 +12,7 @@ internal sealed class SettingsCoordinator : IDisposable
     private readonly ChatSession _session;
     private ChatboxService _chatbox;
     internal Settings Current { get; private set; } = new();
+    internal KeySound KeySound { get; } = new();
 
     internal SettingsCoordinator(ChatSession session)
     {
@@ -34,6 +35,7 @@ internal sealed class SettingsCoordinator : IDisposable
     private void Publish(string error = null)
     {
         Ui.SetLanguage(Current.Language);
+        KeySound.SetVolume(Current.KeySoundVolume);
         _session.Configure(_chatbox, Current.Notify, Current.Legends, error);
     }
 
@@ -65,12 +67,16 @@ internal sealed class SettingsCoordinator : IDisposable
         }
         _chatbox.MinSendInterval = next.Interval;
         Current = next;
-        overlay.CaptureTriggers = next.CaptureTriggers;
+        overlay.ConfigureInput(next.CaptureTriggers, next.HapticStrength);
         Publish();
 
         // SteamVR owns this preference; a failure doesn't undo the saved local settings.
         if (autoLaunch is bool enabled) overlay.SetAutoLaunch(enabled);
     }
 
-    public void Dispose() => _chatbox?.Dispose();
+    public void Dispose()
+    {
+        KeySound.Dispose();
+        _chatbox?.Dispose();
+    }
 }

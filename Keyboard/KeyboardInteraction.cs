@@ -35,6 +35,7 @@ internal sealed class KeyboardInteraction
     }
 
     internal event Action HideRequested;
+    internal event Action KeyActivated;
 
     internal bool Shift { get; private set; }
     internal bool Caps { get; private set; }
@@ -124,9 +125,10 @@ internal sealed class KeyboardInteraction
             _repeatPointer = id;
             _repeatTarget = target;
             _nextRepeat = _clock() + RepeatDelayMs;
-            return _host.Backspace();
+            if (!_host.Backspace()) return false;
         }
-        Activate(target);
+        else Activate(target);
+        KeyActivated?.Invoke();
         return true;
     }
 
@@ -147,7 +149,9 @@ internal sealed class KeyboardInteraction
         long now = _clock();
         if (now < _nextRepeat) return null;
         _nextRepeat = now + RepeatIntervalMs;
-        return _host.Backspace() ? _repeatPointer : null;
+        if (!_host.Backspace()) return null;
+        KeyActivated?.Invoke();
+        return _repeatPointer;
     }
 
     /// <summary>Expires press feedback and re-evaluates availability; true if anything visible changed.</summary>

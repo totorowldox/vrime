@@ -396,6 +396,8 @@ internal static class InteractionTests
     private static void Feedback()
     {
         var rig = new Rig();
+        int clicks = 0;
+        rig.Ui.KeyActivated += () => clicks++;
         Check.True(!rig.Ui.Update());
 
         // Hover and press feedback request redraws, and press feedback expires.
@@ -403,7 +405,9 @@ internal static class InteractionTests
         rig.Ui.MovePointer(0, Rig.Center(key));
         Check.True(rig.Ui.Update());
         Check.True(!rig.Ui.Update());
+        Check.Equal(0, clicks);
         Check.True(rig.Ui.Press(0));
+        Check.Equal(1, clicks);
         Check.Equal(1, rig.Ui.PressCount);
         Check.Equal(key.Bounds, rig.Ui.PressBounds(0));
         Check.True(rig.Ui.Update());
@@ -418,6 +422,7 @@ internal static class InteractionTests
         // Latch changes are visible changes.
         var caps = rig.Find(KeyKind.CapsLock);
         rig.Tap(caps);
+        Check.Equal(2, clicks);
         Check.True(rig.Ui.Update());
         rig.Now += KeyboardInteraction.PressDurationMs;
         Check.True(rig.Ui.Update());
@@ -429,6 +434,11 @@ internal static class InteractionTests
         rig.Ui.SetTargets(new List<KeyboardTarget>(), true);
         Check.Equal(0, rig.Ui.PressCount);
         Check.True(!rig.Ui.IsHovered(caps));
+
+        rig.Host.CanSend = false;
+        rig.Ui.SetTargets(rig.Targets, false);
+        Check.True(!rig.Tap(rig.Find(KeyKind.Send)));
+        Check.Equal(3, clicks);
     }
 
     private static void Geometry()

@@ -16,7 +16,7 @@ internal sealed class MainWindow : Window
     private readonly Button _settings = new() { MinWidth = 92, Focusable = false, Margin = new Thickness(8, 0, 0, 0) };
     private readonly System.Windows.Shapes.Ellipse _indicator = new() { Width = 8, Height = 8 };
 
-    internal MainWindow(ChatSession session, KeyboardView view, VrOverlay overlay, Action showSettings)
+    internal MainWindow(DesktopInput input, KeyboardView view, VrOverlay overlay, Action showSettings)
     {
         _overlay = overlay;
         Title = "vrime";
@@ -52,7 +52,7 @@ internal sealed class MainWindow : Window
         Deactivated += (_, _) => surface.ClearMouse();
         panel.Children.Add(surface);
         Content = panel;
-        new DesktopInput(session).Attach(this);
+        input.Attach(this);
         Closing += (_, e) => { e.Cancel = true; Hide(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
     }
