@@ -13,6 +13,7 @@ internal interface IKeyboardHost
     int SnapshotVersion { get; }
 
     void HandleKey(int keysym, int mask);
+    bool Backspace();
     void OpenSwitcher();
     void ToggleAsciiMode();
     void CopyMessage();

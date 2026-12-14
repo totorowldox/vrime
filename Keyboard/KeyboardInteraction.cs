@@ -117,14 +117,15 @@ internal sealed class KeyboardInteraction
         }
 
         if (_repeatPointer == id) CancelRepeat();
+        _flashes.Add((target.Bounds, _clock() + PressDurationMs));
+        _dirty = true;
         if (target.Key is { Kind: KeyKind.Keysym, Keysym: RimeKeys.BackSpace })
         {
             _repeatPointer = id;
             _repeatTarget = target;
             _nextRepeat = _clock() + RepeatDelayMs;
+            return _host.Backspace();
         }
-        _flashes.Add((target.Bounds, _clock() + PressDurationMs));
-        _dirty = true;
         Activate(target);
         return true;
     }
@@ -134,18 +135,19 @@ internal sealed class KeyboardInteraction
         if (_repeatPointer == id) CancelRepeat();
     }
 
-    internal void RepeatBackspace()
+    /// <returns>The pointer that deleted text, or null if nothing was deleted.</returns>
+    internal int? RepeatBackspace()
     {
-        if (_repeatPointer < 0) return;
+        if (_repeatPointer < 0) return null;
         if (_host.InSwitcher != _switcher || (_host.Caret == 0 && !_host.IsComposing))
         {
             CancelRepeat();
-            return;
+            return null;
         }
         long now = _clock();
-        if (now < _nextRepeat) return;
+        if (now < _nextRepeat) return null;
         _nextRepeat = now + RepeatIntervalMs;
-        _host.HandleKey(RimeKeys.BackSpace, 0);
+        return _host.Backspace() ? _repeatPointer : null;
     }
 
     /// <summary>Expires press feedback and re-evaluates availability; true if anything visible changed.</summary>

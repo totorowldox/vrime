@@ -66,7 +66,7 @@ Latin keys. Labels never change the keystrokes sent to Rime.
 | Caps | Toggle uppercase letters on the overlay keyboard; Shift reverses case |
 | ← / → | Move the message caret by one character. During composition, Rime handles navigation. |
 | Del | Delete the character after the caret. |
-| ⌫ | Delete once, or hold for 450 ms to repeat. Release or move off the key to stop. |
+| ⌫ | Delete once, or hold for 450 ms to repeat. The controller vibrates for each deletion. Release or move off the key to stop. |
 | Copy / Ctrl+C | Copy the committed message, excluding the current composition. |
 | Paste / Ctrl+V | Insert clipboard text at the caret without sending. Finish composing first. |
 | Tab | Send Tab to Rime (Shift + Tab for reverse navigation where supported) |
@@ -77,7 +77,17 @@ Latin keys. Labels never change the keystrokes sent to Rime.
 | Hide | Hide the keyboard |
 
 Change controller bindings in SteamVR. The [default bindings](SteamVR/actions.json) cover
-Valve Index, Oculus Touch, and Vive controllers. Trigger presses also reach the VR app underneath.
+Valve Index, Oculus Touch, and Vive controllers. By default, trigger presses also reach the VR app underneath.
+
+To block them, turn on **Settings → SteamVR → Block trigger input to VR apps over the keyboard**
+and select **Apply**. In **SteamVR Settings → Developer**, enable **Enable global input from overlays
+(Experimental)**. This permission applies to all overlays; vrime only reads it. Without permission,
+trigger presses still pass through. Point before pulling: each hand takes priority independently
+and keeps it until release, even after pressing Hide. The SteamVR dashboard takes precedence.
+Blocking depends on the game's input bindings and does not isolate other overlays.
+
+If an older custom binding stops typing, select vrime's default binding or bind **Press key** and
+**Trigger travel** in **Keyboard trigger**. Keep unrelated inputs out of this priority set.
 
 Tap the message to place the caret. New text and selected candidates go there. Long messages
 scroll to follow the caret. On a physical keyboard, Home and End jump to the start and end.

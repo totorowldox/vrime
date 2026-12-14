@@ -1,4 +1,5 @@
 {
+  "version": 1,
   "default_bindings": [
     { "controller_type": "knuckles", "binding_url": "bindings_knuckles.json" },
     { "controller_type": "oculus_touch", "binding_url": "bindings_oculus_touch.json" },
@@ -6,19 +7,23 @@
   ],
   "actions": [
     { "name": "/actions/vrime/in/pointer", "type": "pose" },
-    { "name": "/actions/vrime/in/click", "type": "boolean" },
+    { "name": "/actions/typing/in/click", "type": "boolean" },
+    { "name": "/actions/typing/in/pull", "type": "vector1", "requirement": "optional" },
     { "name": "/actions/vrime/in/toggle", "type": "boolean" },
     { "name": "/actions/vrime/out/haptic", "type": "vibration" }
   ],
   "action_sets": [
-    { "name": "/actions/vrime", "usage": "leftright" }
+    { "name": "/actions/vrime", "usage": "leftright" },
+    { "name": "/actions/typing", "usage": "leftright" }
   ],
   "localization": [
     {
       "language_tag": "en_US",
       "/actions/vrime": "vrime keyboard",
       "/actions/vrime/in/pointer": "Pointer",
-      "/actions/vrime/in/click": "Press key",
+      "/actions/typing": "Keyboard trigger",
+      "/actions/typing/in/click": "Press key",
+      "/actions/typing/in/pull": "Trigger travel",
       "/actions/vrime/in/toggle": "Show / hide keyboard",
       "/actions/vrime/out/haptic": "Key haptics"
     },
@@ -26,7 +31,9 @@
       "language_tag": "zh_CN",
       "/actions/vrime": "vrime 键盘",
       "/actions/vrime/in/pointer": "指针",
-      "/actions/vrime/in/click": "按键",
+      "/actions/typing": "键盘扳机",
+      "/actions/typing/in/click": "按键",
+      "/actions/typing/in/pull": "扳机行程",
       "/actions/vrime/in/toggle": "显示 / 隐藏键盘",
       "/actions/vrime/out/haptic": "按键震动"
     }

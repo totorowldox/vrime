@@ -18,6 +18,7 @@ internal sealed class SettingsWindow : Window
     private readonly TextBox _host = Field(), _port = Field(), _interval = Field();
     private readonly CheckBox _notify = new() { Content = Ui.T("Play notification sound on send", "发送时播放提示音", "傳送時播放提示音") };
     private readonly CheckBox _startup = new() { Content = Ui.T("Start vrime with SteamVR", "随 SteamVR 启动 vrime", "隨 SteamVR 啟動 vrime") };
+    private readonly CheckBox _capture = new() { Content = Ui.T("Block trigger input to VR apps over the keyboard", "指向键盘时阻止扳机输入传给 VR 应用", "指向鍵盤時阻止扳機輸入傳給 VR 應用程式") };
     private readonly Slider _width = Range(30, 200), _distance = Range(20, 200), _drop = Range(0, 100),
         _tilt = Range(0, 90), _cursor = Range(3, 50);
     private readonly TextBlock _error = new() { Foreground = Brushes.LightSalmon, TextWrapping = TextWrapping.Wrap };
@@ -129,17 +130,54 @@ internal sealed class SettingsWindow : Window
             Margin = new Thickness(0, 2, 0, 4), TextWrapping = TextWrapping.Wrap,
         };
         panel.Children.Add(hint);
+        panel.Children.Add(_capture);
+        var permission = Hint();
+        panel.Children.Add(permission);
+
+        void RefreshPermission()
+        {
+            permission.Visibility = _capture.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            permission.Text = CaptureHint(overlay);
+        }
+        _capture.Checked += (_, _) => RefreshPermission();
+        _capture.Unchecked += (_, _) => RefreshPermission();
         void RefreshStartup()
         {
             _initialStartup = overlay.AutoLaunch;
             _startup.IsChecked = _initialStartup;
             _startup.IsEnabled = _initialStartup.HasValue;
             hint.Visibility = _startup.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
+            RefreshPermission();
         }
         RefreshStartup();
         overlay.ConnectionChanged += RefreshStartup;
-        Closed += (_, _) => overlay.ConnectionChanged -= RefreshStartup;
+        overlay.CaptureStatusChanged += RefreshPermission;
+        Closed += (_, _) =>
+        {
+            overlay.ConnectionChanged -= RefreshStartup;
+            overlay.CaptureStatusChanged -= RefreshPermission;
+        };
         Populate(preferences.Current, _initialStartup);
+    }
+
+    private static TextBlock Hint() => new()
+    {
+        Foreground = Brushes.LightGray, FontSize = 13, TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 2, 0, 4),
+    };
+
+    private static string CaptureHint(VrOverlay overlay)
+    {
+        if (!overlay.Ready) return Ui.T("Connect to SteamVR to check input permission.", "连接 SteamVR 后可检查输入权限。", "連線至 SteamVR 後可檢查輸入權限。");
+        if (overlay.PriorityError != Valve.VR.EVRInputError.None)
+            return Ui.T("Input not blocked: ", "未阻止输入：", "未阻止輸入：") + overlay.PriorityError;
+        if (overlay.TriggerPermission == true)
+            return Ui.T("SteamVR allows input blocking. Only the pointing hand is affected.", "SteamVR 已授权，仅影响指向键盘的手柄。", "SteamVR 已授權，僅影響指向鍵盤的控制器。");
+        if (overlay.TriggerPermission == null)
+            return Ui.T("Cannot read SteamVR input permission. Trigger input will pass through.", "无法读取 SteamVR 输入权限，扳机输入将透传。", "無法讀取 SteamVR 輸入權限，扳機輸入將傳給其他應用程式。");
+        return Ui.T("Input not blocked. In SteamVR Settings → Developer, enable global input from overlays (Experimental). This affects all overlays.",
+            "未阻止输入。在 SteamVR 设置 → 开发者中启用来自浮窗的全局输入（实验性）。此权限适用于所有浮窗。",
+            "未阻止輸入。在 SteamVR 設定 → 開發人員中啟用來自浮動視窗的全域輸入（實驗性）。此權限適用於所有浮動視窗。");
     }
 
     private static TextBox Field() => new() { VerticalContentAlignment = VerticalAlignment.Center };
@@ -158,6 +196,7 @@ internal sealed class SettingsWindow : Window
         _port.Text = settings.Port.ToString();
         _interval.Text = settings.Interval.ToString();
         _notify.IsChecked = settings.Notify;
+        _capture.IsChecked = settings.CaptureTriggers;
         _width.Value = settings.Overlay.WidthCm;
         _distance.Value = settings.Overlay.DistanceCm;
         _drop.Value = settings.Overlay.DropCm;
@@ -179,6 +218,7 @@ internal sealed class SettingsWindow : Window
                 Language = (UiLanguage)_language.SelectedIndex,
                 Legends = (Keyboard.KeyLegends)_legends.SelectedIndex,
                 Host = _host.Text.Trim(), Port = port, Interval = interval, Notify = _notify.IsChecked == true,
+                CaptureTriggers = _capture.IsChecked == true,
                 Overlay = new Placement
                 {
                     WidthCm = (int)_width.Value, DistanceCm = (int)_distance.Value, DropCm = (int)_drop.Value,

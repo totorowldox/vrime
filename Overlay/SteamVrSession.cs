@@ -93,6 +93,22 @@ internal sealed class SteamVrSession : IDisposable
     /// <summary>Raised when SteamVR quits and this process, launched by SteamVR, must exit.</summary>
     internal event Action QuitRequested;
 
+    internal bool? TriggerPermission { get; private set; }
+    internal event Action TriggerPermissionChanged;
+    private long _nextPermissionCheck;
+
+    private void ReadTriggerPermission()
+    {
+        _nextPermissionCheck = Environment.TickCount64 + 2000;
+        var error = EVRSettingsError.None;
+        bool value = OpenVR.Settings.GetBool(OpenVR.k_pch_SteamVR_Section,
+            OpenVR.k_pch_SteamVR_AllowGlobalActionSetPriority, ref error);
+        bool? permission = error == EVRSettingsError.None ? value : null;
+        if (permission == TriggerPermission) return;
+        TriggerPermission = permission;
+        TriggerPermissionChanged?.Invoke();
+    }
+
     internal bool? AutoLaunch => IsReady && OpenVR.Applications.IsApplicationInstalled(AppKey)
         ? OpenVR.Applications.GetApplicationAutoLaunch(AppKey) : null;
 
@@ -111,6 +127,7 @@ internal sealed class SteamVrSession : IDisposable
             case SteamVrState.Ready:
                 if (_server.HasExited) Close(false, SteamVrState.Disconnected, null);
                 else PollEvents();
+                if (IsReady && Environment.TickCount64 >= _nextPermissionCheck) ReadTriggerPermission();
                 return;
             default:
                 Probe();
@@ -173,6 +190,7 @@ internal sealed class SteamVrSession : IDisposable
 
         State = SteamVrState.Ready;
         Failure = null;
+        ReadTriggerPermission();
         ConnectionChanged?.Invoke();
     }
 
@@ -217,6 +235,8 @@ internal sealed class SteamVrSession : IDisposable
         var size = (uint)Marshal.SizeOf<VREvent_t>();
         while (OpenVR.System.PollNextEvent(ref ev, size))
         {
+            if ((EVREventType)ev.eventType == EVREventType.VREvent_SteamVRSectionSettingChanged)
+                _nextPermissionCheck = 0;
             if ((EVREventType)ev.eventType != EVREventType.VREvent_Quit) continue;
             if (_exitWithSteamVR)
             {

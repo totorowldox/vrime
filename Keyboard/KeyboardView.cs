@@ -50,7 +50,7 @@ internal sealed class KeyboardView : IDisposable
 
     internal void Release(int id) => _ui.Release(id);
 
-    internal void RepeatBackspace() => _ui.RepeatBackspace();
+    internal int? RepeatBackspace() => _ui.RepeatBackspace();
 
     public void Dispose() => _renderer.Dispose();
 

@@ -1,5 +1,5 @@
 {
-  "action_manifest_version": 0,
+  "action_manifest_version": 1,
   "controller_type": "vive_controller",
   "name": "vrime default (vive_controller)",
   "description": "Trigger presses keys; double-press application_menu on the left controller toggles the keyboard.",
@@ -14,9 +14,13 @@
         { "output": "/actions/vrime/out/haptic", "path": "/user/hand/right/output/haptic" }
       ],
       "sources": [
-        { "path": "/user/hand/left/input/trigger", "mode": "trigger", "inputs": { "click": { "output": "/actions/vrime/in/click" } } },
-        { "path": "/user/hand/right/input/trigger", "mode": "trigger", "inputs": { "click": { "output": "/actions/vrime/in/click" } } },
         { "path": "/user/hand/left/input/application_menu", "mode": "button", "inputs": { "double": { "output": "/actions/vrime/in/toggle" } } }
+      ]
+    },
+    "/actions/typing": {
+      "sources": [
+        { "path": "/user/hand/left/input/trigger", "mode": "trigger", "inputs": { "click": { "output": "/actions/typing/in/click" }, "pull": { "output": "/actions/typing/in/pull" } } },
+        { "path": "/user/hand/right/input/trigger", "mode": "trigger", "inputs": { "click": { "output": "/actions/typing/in/click" }, "pull": { "output": "/actions/typing/in/pull" } } }
       ]
     }
   }

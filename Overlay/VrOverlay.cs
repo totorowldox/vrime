@@ -85,6 +85,10 @@ namespace Vrime.Overlay
         internal event Action ConnectionChanged;
         /// <summary>Raised when SteamVR quits and this process, launched by SteamVR, must exit.</summary>
         internal event Action SteamVRQuit;
+        internal bool CaptureTriggers { get; set; }
+        internal bool? TriggerPermission => Ready ? _session.TriggerPermission : null;
+        internal EVRInputError PriorityError => _input?.PriorityError ?? EVRInputError.None;
+        internal event Action CaptureStatusChanged;
 
         public bool Ready => _session.IsReady;
         public bool IsVisible { get; private set; }
@@ -100,6 +104,7 @@ namespace Vrime.Overlay
             _session.Closing += DestroyResources;
             _session.ConnectionChanged += () => ConnectionChanged?.Invoke();
             _session.QuitRequested += () => SteamVRQuit?.Invoke();
+            _session.TriggerPermissionChanged += () => CaptureStatusChanged?.Invoke();
         }
 
         public string Status => _session.State switch
@@ -125,6 +130,8 @@ namespace Vrime.Overlay
         private string ReadyStatus()
         {
             var failure = _fault ?? _input?.Failure ?? _session.RegistrationFailure;
+            if (failure == null && PriorityError != EVRInputError.None)
+                failure = new SteamVrFailure("Trigger priority", PriorityError.ToString());
             if (failure is not { } problem)
                 return Ui.T("SteamVR ready; double-press the left B/Y/menu button to open",
                     "SteamVR 已就绪，双击左手柄 B/Y/菜单键打开键盘", "SteamVR 已就緒，按兩下左手控制器的 B/Y/選單鍵開啟鍵盤");
@@ -185,24 +192,35 @@ namespace Vrime.Overlay
             if (_view.IsValueCreated) Attach();
             if (!Ready) return;
 
-            _input.Poll();
+            bool dashboard = OpenVR.Overlay.IsDashboardVisible();
+            var previousError = PriorityError;
+            _input.Poll(CaptureTriggers && TriggerPermission == true, dashboard);
             if (_input.TogglePressed)
             {
                 if (IsVisible) Hide();
                 else Show();
             }
-            if (!IsVisible) return;
 
-            var view = _view.Value;
             for (var hand = 0; hand < VrInput.HandCount; hand++)
             {
-                var uv = _input.TryGetRay(hand, out var ray) ? Intersect(ray) : null;
+                // A hidden overlay still needs the release of a captured Hide press.
+                bool tracked = _input.TryGetRay(hand, out var ray);
+                var uv = tracked && IsVisible ? Intersect(ray) : null;
+                _input.UpdateTrigger(hand, uv.HasValue, tracked);
+                if (!IsVisible) continue;
+                var view = _view.Value;
                 view.SetPointer(hand, uv);
                 PlaceCursor(hand, uv);
-                if (_input.ClickReleased(hand)) view.Release(hand);
-                if (_input.ClickPressed(hand) && view.Press(hand)) _input.Pulse(hand);
-                if (!IsVisible) return; // the pressed key hid the keyboard
+                if (!_input.ClickDown(hand)) view.Release(hand);
+                if (_input.ClickPressed(hand) && view.Press(hand)) ScheduleKeyPulse(hand);
             }
+            _input.CommitHover(IsVisible);
+            if (PriorityError != previousError) CaptureStatusChanged?.Invoke();
+        }
+
+        internal void ScheduleKeyPulse(int pointer)
+        {
+            if ((uint)pointer < VrInput.HandCount) _input.ScheduleKeyPulse(pointer);
         }
 
         /// <summary>Opens the keyboard in front of the head. False (see <see cref="Status"/>) when not connected or SteamVR refused.</summary>

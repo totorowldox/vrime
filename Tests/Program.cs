@@ -30,7 +30,8 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        foreach (Action run in new Action[] { EditingTests.Run, ChatboxTests.Run, MirrorTests.Run, SessionTests.Run, InteractionTests.Run, SteamTests.Run })
+        foreach (Action run in new Action[] { EditingTests.Run, ChatboxTests.Run, MirrorTests.Run, SessionTests.Run,
+                     InteractionTests.Run, SteamTests.Run, TriggerCaptureTests.Run })
         {
             run();
             Console.WriteLine($"PASS {run.Method.DeclaringType.Name}");

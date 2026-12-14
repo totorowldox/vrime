@@ -8,7 +8,7 @@
 - [x] Show standard Zhuyin (大千式) symbols and tone marks or Cangjie (倉頡) and Quick (速成) roots for recognized schemas. Keep the keys sent to Rime unchanged.
 - [x] Offer dual labels or Latin-only keys. Show Latin keys in English mode and fall back to QWERTY for unknown schemas.
 - [ ] Make key sounds and controller haptics configurable.
-- [ ] Investigate how to keep trigger presses on the keyboard from also activating controls in the VR app underneath.
+- [x] Add optional per-hand trigger blocking while pointing at the keyboard.
 
 ### Background app
 

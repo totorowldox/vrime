@@ -35,7 +35,10 @@ internal static class Program
         engine.Start(Path.Combine(dataRoot, "user"), Path.Combine(dataRoot, "logs"), Version);
 
         var view = new Lazy<KeyboardView>(() => new KeyboardView(session));
-        var overlay = new VrOverlay(view, preferences.Current.Overlay, launchedBySteamVR);
+        var overlay = new VrOverlay(view, preferences.Current.Overlay, launchedBySteamVR)
+        {
+            CaptureTriggers = preferences.Current.CaptureTriggers,
+        };
         overlay.SteamVRQuit += app.Shutdown;
         MainWindow window = null;
         SettingsWindow settings = null;
@@ -47,7 +50,7 @@ internal static class Program
             overlay.Tick();
             if (overlay.IsVisible || window?.IsVisible == true)
             {
-                view.Value.RepeatBackspace();
+                if (view.Value.RepeatBackspace() is int pointer) overlay.ScheduleKeyPulse(pointer);
                 Render();
             }
             if (window?.IsVisible == true) window.UpdateStatus();

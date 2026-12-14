@@ -20,6 +20,7 @@ internal sealed record Settings
     public string Host { get; init; } = "127.0.0.1";
     public int Port { get; init; } = 9000;
     public bool Notify { get; init; } = true;
+    public bool CaptureTriggers { get; init; }
     public float Interval { get; init; } = 1.5f;
     public Placement Overlay { get; init; } = new();
 

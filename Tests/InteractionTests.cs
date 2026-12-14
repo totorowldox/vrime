@@ -20,6 +20,11 @@ internal static class InteractionTests
         public int SnapshotVersion { get; set; } = 1;
 
         public void HandleKey(int keysym, int mask) => Log.Add($"key:{keysym:x}:{mask}");
+        public bool Backspace()
+        {
+            HandleKey(RimeKeys.BackSpace, 0);
+            return Caret > 0 || IsComposing;
+        }
         public void OpenSwitcher() => Log.Add("switcher");
         public void ToggleAsciiMode() => Log.Add("ascii");
         public void CopyMessage() => Log.Add("copy");
@@ -248,25 +253,25 @@ internal static class InteractionTests
         Check.True(rig.Down(back));
         Check.Equal(bs, rig.Host.Take());
         rig.Now += KeyboardInteraction.RepeatDelayMs - 1;
-        rig.Ui.RepeatBackspace();
+        Check.True(rig.Ui.RepeatBackspace() == null);
         Check.Equal("", rig.Host.Take());
         rig.Now += 1;
-        rig.Ui.RepeatBackspace();
+        Check.Equal<int?>(0, rig.Ui.RepeatBackspace());
         Check.Equal(bs, rig.Host.Take());
-        rig.Ui.RepeatBackspace();
+        Check.True(rig.Ui.RepeatBackspace() == null);
         Check.Equal("", rig.Host.Take());
         rig.Now += KeyboardInteraction.RepeatIntervalMs;
-        rig.Ui.RepeatBackspace();
+        Check.Equal<int?>(0, rig.Ui.RepeatBackspace());
         Check.Equal(bs, rig.Host.Take());
 
         // Releasing another pointer does not stop it; releasing the owner does.
         rig.Ui.Release(1);
         rig.Now += KeyboardInteraction.RepeatIntervalMs;
-        rig.Ui.RepeatBackspace();
+        Check.Equal<int?>(0, rig.Ui.RepeatBackspace());
         Check.Equal(bs, rig.Host.Take());
         rig.Ui.Release(0);
         rig.Now += 10 * KeyboardInteraction.RepeatIntervalMs;
-        rig.Ui.RepeatBackspace();
+        Check.True(rig.Ui.RepeatBackspace() == null);
         Check.Equal("", rig.Host.Take());
 
         // Sliding off the key or off the surface cancels it, and it does not resume on return.
@@ -274,7 +279,7 @@ internal static class InteractionTests
         rig.Host.Take();
         rig.Ui.MovePointer(0, Rig.Center(rig.Char('q')));
         rig.Now += KeyboardInteraction.RepeatDelayMs;
-        rig.Ui.RepeatBackspace();
+        Check.True(rig.Ui.RepeatBackspace() == null);
         Check.Equal("", rig.Host.Take());
         rig.Down(back);
         rig.Host.Take();
@@ -298,7 +303,7 @@ internal static class InteractionTests
         rig.Host.Take();
         rig.Host.Caret = 0;
         rig.Now += KeyboardInteraction.RepeatDelayMs;
-        rig.Ui.RepeatBackspace();
+        Check.True(rig.Ui.RepeatBackspace() == null);
         Check.Equal("", rig.Host.Take());
         rig.Host.Caret = 5;
         rig.Now += 10 * KeyboardInteraction.RepeatIntervalMs;
@@ -309,7 +314,7 @@ internal static class InteractionTests
         rig.Down(back);
         rig.Host.Take();
         rig.Now += KeyboardInteraction.RepeatDelayMs;
-        rig.Ui.RepeatBackspace();
+        Check.Equal<int?>(0, rig.Ui.RepeatBackspace());
         Check.Equal(bs, rig.Host.Take());
         rig.Ui.Release(0);
         rig.Host.IsComposing = false;
@@ -321,7 +326,7 @@ internal static class InteractionTests
         rig.Host.Take();
         rig.Ui.Release(0);
         rig.Now += KeyboardInteraction.RepeatDelayMs;
-        rig.Ui.RepeatBackspace();
+        Check.Equal<int?>(1, rig.Ui.RepeatBackspace());
         Check.Equal(bs, rig.Host.Take());
         rig.Ui.Release(1);
 

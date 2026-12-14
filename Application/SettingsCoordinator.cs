@@ -65,6 +65,7 @@ internal sealed class SettingsCoordinator : IDisposable
         }
         _chatbox.MinSendInterval = next.Interval;
         Current = next;
+        overlay.CaptureTriggers = next.CaptureTriggers;
         Publish();
 
         // SteamVR owns this preference; a failure doesn't undo the saved local settings.

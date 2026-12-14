@@ -14,6 +14,7 @@ internal static class SessionTests
     {
         SettingsRoundTrip();
         ClipboardAndDraft();
+        HeldBackspace();
         SendAndRetry();
     }
 
@@ -28,7 +29,8 @@ internal static class SessionTests
             var loaded = Settings.Load(path);
             Check.Equal(80, loaded.Overlay.WidthCm);
             Check.Equal(UiLanguage.TraditionalChinese, loaded.Language);
-            var next = loaded with { Legends = KeyLegends.Zhuyin, Notify = false, Interval = 0.25f };
+            Check.True(!loaded.CaptureTriggers);
+            var next = loaded with { Legends = KeyLegends.Zhuyin, Notify = false, Interval = 0.25f, CaptureTriggers = true };
             next.Save(path);
             Check.Equal(next, Settings.Load(path));
             File.WriteAllText(path, "{");
@@ -77,6 +79,39 @@ internal static class SessionTests
         Check.Equal(2, clipboard.Reads);
         session.SendMessage();
         Check.Equal("a b cx", session.Message);
+    }
+
+    private static void HeldBackspace()
+    {
+        using var engine = new RimeEngine();
+        var session = new ChatSession(engine, new Clipboard { Text = "a\u0301bc" });
+        long now = 0;
+        var keyboard = new KeyboardInteraction(session, () => now);
+        keyboard.SetTargets(KeyboardGeometry.FixedTargets, false);
+        var back = System.Linq.Enumerable.First(KeyboardGeometry.FixedTargets, t => t.Key?.Keysym == RimeKeys.BackSpace);
+        var point = new System.Numerics.Vector2(back.Bounds.X + 5, back.Bounds.Y + 5);
+        foreach (int pointer in new[] { 0, 1, 2 })
+        {
+            session.PasteMessage();
+            keyboard.MovePointer(pointer, point);
+            Check.True(keyboard.Press(pointer));
+            Check.Equal("a\u0301b", session.Message);
+            now += KeyboardInteraction.RepeatDelayMs;
+            Check.Equal<int?>(pointer, keyboard.RepeatBackspace());
+            Check.Equal("a\u0301", session.Message);
+            now += KeyboardInteraction.RepeatIntervalMs;
+            Check.Equal<int?>(pointer, keyboard.RepeatBackspace());
+            Check.Equal("", session.Message);
+            now += KeyboardInteraction.RepeatIntervalMs;
+            Check.True(keyboard.RepeatBackspace() == null);
+            keyboard.Release(pointer);
+        }
+
+        engine.Snapshot.IsComposing = true;
+        engine.Snapshot.Preedit = "ni";
+        Check.True(!keyboard.Press(0));
+        now += KeyboardInteraction.RepeatDelayMs;
+        Check.True(keyboard.RepeatBackspace() == null);
     }
 
     private sealed class Transport : IDatagramSender

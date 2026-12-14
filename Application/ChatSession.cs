@@ -107,6 +107,15 @@ namespace Vrime
             _input.Handle(keysym, mask, Mode);
         }
 
+        public bool Backspace()
+        {
+            int length = MessageLength;
+            string preedit = Snapshot.Preedit;
+            HandleKey(RimeKeys.BackSpace, 0);
+            // Rime can reformat the remaining syllables rather than simply shortening the preedit.
+            return MessageLength < length || Snapshot.Preedit != preedit;
+        }
+
         /// <param name="index">Zero-based index on the current candidate page.</param>
         public void SelectCandidate(int index)
         {

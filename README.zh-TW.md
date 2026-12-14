@@ -35,7 +35,11 @@ vrime 使用[小狼毫](https://github.com/rime/weasel)隨附的 Rime 引擎。�
 3. 用任一控制器指向按鍵，扣下扳機輸入。候選列上方的藍字是尚未確認的輸入內容。點選候選字後，文字會插入上方的訊息欄。
 4. 按 **傳送**。沒有正在組字時，也可以按 Enter 傳送。
 
-在桌面測試時可略過第 2 步。實體鍵盤的輸入也會交給 Rime 處理，包括輕按 Shift 的快捷鍵。可在 SteamVR 中調整[控制器按鍵配置](SteamVR/actions.json)。扳機輸入也會傳給目前的 VR 應用程式。
+在桌面測試時可略過第 2 步。實體鍵盤的輸入也會交給 Rime 處理，包括輕按 Shift 的快捷鍵。可在 SteamVR 中調整[控制器按鍵配置](SteamVR/actions.json)。預設情況下，扳機輸入也會傳給目前的 VR 應用程式。
+
+若要阻止傳遞，在 vrime **設定 → SteamVR** 勾選「指向鍵盤時阻止扳機輸入傳給 VR 應用程式」並套用。另需在 **SteamVR 設定 → 開發人員** 啟用 **Enable global input from overlays (Experimental)**。此權限影響所有浮動視窗，vrime 僅讀取它。先指向鍵盤再扣下扳機；雙手獨立，移開或隱藏後保持到放開為止。SteamVR 儀表板優先。效果取決於遊戲按鍵配置，無法保證阻止其他浮動視窗接收輸入。
+
+若舊版自訂配置無法輸入，請切換至預設配置，或在 **Keyboard trigger** 設定 **Press key** 和 **Trigger travel**。請勿在該組設定其他操作。
 
 ![雙拼輸入、候選列和訊息編輯區](docs/images/keyboard.png)
 
@@ -53,7 +57,7 @@ vrime 使用[小狼毫](https://github.com/rime/weasel)隨附的 Rime 引擎。�
 | Caps | 鎖定大寫，搭配 Shift 暫時切換大小寫 |
 | ← / → | 移動訊息游標；組字時由 Rime 處理 |
 | Del | 刪除游標後的字元 |
-| ⌫ | 刪除游標前的字元；按住 450 毫秒後連續刪除，放開或移出按鍵即停止 |
+| ⌫ | 刪除游標前的字元；按住 450 毫秒後連續刪除，每次刪除時控制器震動一次。放開或移出按鍵即停止 |
 | 複製 / Ctrl+C | 複製整則訊息，不含尚未確認的輸入內容 |
 | 貼上 / Ctrl+V | 在游標處插入文字，不會自動傳送；請先完成組字 |
 | Tab | 將 Tab 交給 Rime，部分方案支援 Shift+Tab 反向切換 |
